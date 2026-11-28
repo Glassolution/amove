@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#42291e">
+  <meta name="description" content="AMOVE, moda fitness feminina. Descubra leggings, tops, shorts e conjuntos em tons naturais.">
+  <title>Produto | AMOVE</title>
+  <link rel="icon" href="assets/simbolo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="loja.css">
+  <script src="loja.js" defer></script>
+</head>
+<body>
+  <a href="#produto" class="skip">Pular para o produto</a>
+  <div class="topline">AMOVE <span></span> Seu treino com mais estilo.</div>
+  <header class="header">
+    <div class="header-inner">
+      <button class="icon-button mobile-menu" aria-label="Abrir menu" data-panel="menu"><svg class="icon" aria-hidden="true"><use href="assets/icones.svg#menu"/></svg></button>
+      <a href="./" class="logo" aria-label="AMOVE, início">
+        <svg><use href="assets/icones.svg#mark"/></svg><span>AMOVE</span>
+      </a>
+      <nav aria-label="Navegação principal" class="main-nav">
+        <a href="./?categoria=Todos#colecao">Lançamentos</a>
+        <a href="./?categoria=Leggings#colecao">Leggings</a>
+        <a href="./?categoria=Tops#colecao">Tops</a>
+        <a href="./?categoria=Shorts#colecao">Shorts</a>
+        <a href="./?categoria=Conjuntos#colecao">Conjuntos</a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button" aria-label="Buscar produtos" data-panel="search"><svg class="icon" aria-hidden="true"><use href="assets/icones.svg#search"/></svg></button>
+        <button class="icon-button header-favorites" aria-label="Favoritos" data-panel="favorites"><svg class="icon" aria-hidden="true"><use href="assets/icones.svg#heart"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell product-page" id="produto">
+    <div id="product-detail"></div>
+    <noscript>Ative o JavaScript para visualizar as fotos e os detalhes da peça.</noscript>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <a class="footer-about" href="./#sobre">Sobre a Move</a>
+      <div class="footer-socials">
+        <a class="icon-button" aria-label="WhatsApp da Move" href="https://wa.me/5591991602131" target="_blank" rel="noopener noreferrer">
+          <svg class="icon" aria-hidden="true"><use href="assets/icones.svg#whatsapp"/></svg>
+        </a>
+        <a class="icon-button" aria-label="Instagram da Move" href="https://www.instagram.com/amove._fit/" target="_blank" rel="noopener noreferrer">
+          <svg class="icon" aria-hidden="true"><use href="assets/icones.svg#instagram"/></svg>
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="drawer" class="drawer" aria-labelledby="panel-title">
+    <div class="drawer-header">
+      <h2 id="panel-title"></h2>
+      <button class="icon-button" aria-label="Fechar janela" data-close><svg class="icon" aria-hidden="true"><use href="assets/icones.svg#close"/></svg></button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </dialog>
+  <p id="announcement" class="sr-only" role="status"></p>
+</body>
+</html>
