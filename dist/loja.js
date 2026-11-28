@@ -201,11 +201,12 @@ function openPanel(name, source) {
           <div class="cart-total"><span>Subtotal dos itens</span><strong class="cart-subtotal"></strong></div>
           <p class="cart-note">Valores e disponibilidade serão confirmados pelo WhatsApp.</p>
           ${paymentPicker("cart")}
-          <button class="button button-dark whatsapp-purchase" type="submit">
+          <button class="button button-dark whatsapp-purchase" type="submit" aria-describedby="cart-handoff-note">
             ${icon("whatsapp")} Enviar pedido pelo WhatsApp
           </button>
+          <p class="cart-note" id="cart-handoff-note">Os itens deste pedido saem do carrinho ao abrir o WhatsApp.</p>
         </form>`;
-      bindPurchaseForm(body.querySelector(".cart-checkout"), () => cart);
+      bindPurchaseForm(body.querySelector(".cart-checkout"), () => cart, removeSubmittedItems);
       renderCartItems();
       break;
     case "menu":
@@ -270,12 +271,33 @@ function paymentPicker(prefix) {
   </fieldset>`;
 }
 
-function bindPurchaseForm(form, selectedItems) {
+async function removeSubmittedItems(submittedItems) {
+  await updateCart(lines => {
+    for (let index = lines.length - 1; index >= 0; index -= 1) {
+      const line = lines[index];
+      const submitted = submittedItems.find(item => matchingLine(line, item));
+      if (!submitted) continue;
+      if (line.qty <= submitted.qty) lines.splice(index, 1);
+      else line.qty -= submitted.qty;
+    }
+  });
+  document.querySelector("#announcement").textContent = "Itens do pedido removidos do carrinho.";
+  if (panel === "cart" && cart.length === 0) body.querySelector(".cart-items a")?.focus();
+}
+
+function bindPurchaseForm(form, selectedItems, afterHandoff) {
   const paymentField = form.querySelector(".payment-choice");
   const installmentsField = form.querySelector(".installments-choice");
   const installmentOptions = installmentsField.querySelector(".installment-options");
   const paymentTerms = form.querySelector(".payment-terms");
   const getMethod = () => paymentMethods.find(method => method.id === form.elements.payment.value);
+  let handingOff = false;
+  if (afterHandoff) {
+    form.addEventListener("submit", event => {
+      if (handingOff) event.preventDefault();
+      else handingOff = true;
+    });
+  }
   paymentField.addEventListener("change", () => {
     const method = getMethod();
     const showInstallments = method.installments > 1;
@@ -295,6 +317,17 @@ function bindPurchaseForm(form, selectedItems) {
     const installments = Number(formData.get("installments") ?? 1);
     [...formData.keys()].forEach(field => formData.delete(field));
     formData.set("text", purchaseMessage(items, payment, installments));
+    if (handingOff) {
+      const submittedItems = items.map(item => ({ ...item }));
+      // Let the browser finish the WhatsApp handoff before changing the cart.
+      setTimeout(async () => {
+        try {
+          await afterHandoff(submittedItems);
+        } finally {
+          handingOff = false;
+        }
+      }, 0);
+    }
   });
 }
 
