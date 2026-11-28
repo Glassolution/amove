@@ -185,6 +185,12 @@ h1, h2, h3, p { margin: 0; }
 .choice-options label:has(input:focus-visible) { outline: 2px solid #95613f; outline-offset: 2px; }
 .color-choice .swatch { width: 15px; height: 15px; margin-right: 8px; }
 .color-choice:has(input:checked) .swatch { border-color: var(--cream); }
+.order-options { display: grid; grid-template-columns: minmax(94px, .55fr) minmax(0, 1fr); gap: 12px; margin-bottom: 20px; }
+.order-field:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; font-size: 14px; font-weight: 600; }
+.order-field input, .order-field select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 0; background-color: transparent; font-size: 16px; font-weight: 400; }
+.order-field select { appearance: none; padding-right: 31px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2342291e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; }
+#installments-field { grid-column: 2; }
+.payment-terms { grid-column: 1 / -1; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .whatsapp-purchase { width: 100%; min-height: 51px; gap: 9px; }
 .whatsapp-purchase .icon { width: 20px; height: 20px; flex: none; }
 .purchase-hint, .product-note { color: var(--muted); font-size: 13px; line-height: 1.5; }

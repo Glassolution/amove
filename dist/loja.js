@@ -24,6 +24,15 @@ const products = [
 ];
 
 const byId = new Map(products.map(product => [product.id, product]));
+const paymentMethods = [
+  { id: "pix", label: "Pix", installments: 1 },
+  { id: "cash", label: "Dinheiro", installments: 1 },
+  { id: "debit", label: "Cartão de débito", installments: 1 },
+  {
+    id: "credit", label: "Cartão de crédito", installments: 10,
+    terms: "As taxas do crédito seguem as condições da InfinitePay."
+  }
+];
 const categories = ["Todos", ...new Set(products.map(product => product.category))];
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const money = cents => currency.format(cents / 100);
@@ -149,14 +158,24 @@ function openPanel(name, source) {
   (name === "search" ? body.querySelector("#search-box") : closeButton).focus();
 }
 
-function purchaseMessage(product, color, size) {
+function purchaseMessage(product, { color, size, quantity, payment, installments }) {
   const pieceLink = new URL(productUrl(product), location.href);
   return [
-    `Olá! Tenho interesse na peça ${product.name}.`,
-    `Cor ${color} · Tamanho ${size}`,
+    "Olá! Gostaria de fazer este pedido.",
+    "",
+    "*Resumo do pedido AMOVE*",
+    `*Peça* · ${product.name}`,
+    `*Quantidade* · ${quantity}`,
+    `*Cor* · ${color}`,
+    `*Tamanho* · ${size}`,
+    `*Pagamento* · ${payment.label}`,
+    `*Parcelas* · ${installments === 1 ? "1x (à vista)" : `${installments}x`}`,
+    ...(payment.terms ? [payment.terms] : []),
+    "",
+    "*Link da peça*",
     pieceLink.href,
     "",
-    "Vocês podem me informar a disponibilidade?"
+    "Podem confirmar a disponibilidade e o valor final?"
   ].join("\n");
 }
 
@@ -220,10 +239,28 @@ function renderProduct() {
               `<label><input class="sr-only" type="radio" name="size" value="${size}" required>${size}</label>`
             ).join("")}</div>
           </fieldset>
+          <div class="order-options">
+            <label class="order-field">
+              Quantidade
+              <input name="quantity" type="number" min="1" step="1" value="1" required>
+            </label>
+            <label class="order-field">
+              Pagamento
+              <select name="payment" required>
+                <option value="" disabled selected>Selecione</option>
+                ${paymentMethods.map(method => `<option value="${method.id}">${method.label}</option>`).join("")}
+              </select>
+            </label>
+            <label class="order-field" id="installments-field" hidden>
+              Parcelas
+              <select name="installments" aria-describedby="payment-terms" disabled></select>
+            </label>
+            <p class="payment-terms" id="payment-terms" hidden></p>
+          </div>
           <button class="button button-dark whatsapp-purchase" type="submit" aria-describedby="purchase-hint">
             ${icon("whatsapp")} Comprar pelo WhatsApp
           </button>
-          <p class="purchase-hint" id="purchase-hint">Selecione a cor e o tamanho para continuar.</p>
+          <p class="purchase-hint" id="purchase-hint">Confirme o pedido com a AMOVE pelo WhatsApp.</p>
         </form>
         <div class="product-description">
           <h2>Sobre a peça</h2>
@@ -233,12 +270,36 @@ function renderProduct() {
       </section>
     </div>`;
 
-  detail.querySelector(".purchase-form").addEventListener("formdata", ({ formData }) => {
-    const color = formData.get("color");
-    const size = formData.get("size");
-    formData.delete("color");
-    formData.delete("size");
-    formData.set("text", purchaseMessage(product, color, size));
+  const form = detail.querySelector(".purchase-form");
+  const { payment, installments } = form.elements;
+  const installmentsField = form.querySelector("#installments-field");
+  const paymentTerms = form.querySelector("#payment-terms");
+  const getMethod = () => paymentMethods.find(method => method.id === payment.value);
+  payment.addEventListener("change", () => {
+    const method = getMethod();
+    const showInstallments = (method?.installments ?? 1) > 1;
+    paymentTerms.textContent = method?.terms ?? "";
+    paymentTerms.hidden = !method?.terms;
+    installmentsField.hidden = !showInstallments;
+    installments.disabled = !showInstallments;
+    installments.required = showInstallments;
+    installments.innerHTML = showInstallments
+      ? `<option value="" disabled selected>Selecione</option>${Array.from({ length: method.installments }, (_, index) => {
+        const count = index + 1;
+        return `<option value="${count}">${count === 1 ? "1x (à vista)" : `${count}x`}</option>`;
+      }).join("")}`
+      : "";
+  });
+  form.addEventListener("formdata", ({ formData }) => {
+    const order = {
+      color: formData.get("color"),
+      size: formData.get("size"),
+      quantity: Number(formData.get("quantity")),
+      payment: getMethod(),
+      installments: Number(formData.get("installments") ?? 1)
+    };
+    ["color", "size", "quantity", "payment", "installments"].forEach(field => formData.delete(field));
+    formData.set("text", purchaseMessage(product, order));
   });
   const mainImage = detail.querySelector("#gallery-main");
   const thumbnails = detail.querySelectorAll("[data-view]");
