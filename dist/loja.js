@@ -27,9 +27,9 @@ const byId = new Map(products.map(product => [product.id, product]));
 const paymentMethods = [
   { id: "pix", label: "Pix", installments: 1 },
   { id: "cash", label: "Dinheiro", installments: 1 },
-  { id: "debit", label: "Cartão de débito", installments: 1 },
+  { id: "debit", label: "Cartão de débito", choice: "Débito", installments: 1 },
   {
-    id: "credit", label: "Cartão de crédito", installments: 10,
+    id: "credit", label: "Cartão de crédito", choice: "Crédito", installments: 10,
     terms: "As taxas do crédito seguem as condições da InfinitePay."
   }
 ];
@@ -239,24 +239,24 @@ function renderProduct() {
               `<label><input class="sr-only" type="radio" name="size" value="${size}" required>${size}</label>`
             ).join("")}</div>
           </fieldset>
-          <div class="order-options">
-            <label class="order-field">
-              Quantidade
-              <input name="quantity" type="number" min="1" step="1" value="1" required>
-            </label>
-            <label class="order-field">
-              Pagamento
-              <select name="payment" required>
-                <option value="" disabled selected>Selecione</option>
-                ${paymentMethods.map(method => `<option value="${method.id}">${method.label}</option>`).join("")}
-              </select>
-            </label>
-            <label class="order-field" id="installments-field" hidden>
-              Parcelas
-              <select name="installments" aria-describedby="payment-terms" disabled></select>
-            </label>
-            <p class="payment-terms" id="payment-terms" hidden></p>
-          </div>
+          <label class="quantity-field">
+            Quantidade
+            <input name="quantity" type="number" min="1" step="1" value="1" required>
+          </label>
+          <fieldset class="product-choice payment-choice">
+            <legend>Pagamento</legend>
+            <div class="choice-options payment-options">
+              ${paymentMethods.map(method => `<label>
+                <input class="sr-only" type="radio" name="payment" value="${method.id}" required>
+                ${method.choice ?? method.label}
+              </label>`).join("")}
+            </div>
+          </fieldset>
+          <fieldset class="product-choice installments-choice" aria-describedby="payment-terms" hidden disabled>
+            <legend>Parcelas</legend>
+            <div class="choice-options installment-options"></div>
+            <p class="payment-terms" id="payment-terms"></p>
+          </fieldset>
           <button class="button button-dark whatsapp-purchase" type="submit" aria-describedby="purchase-hint">
             ${icon("whatsapp")} Comprar pelo WhatsApp
           </button>
@@ -271,23 +271,25 @@ function renderProduct() {
     </div>`;
 
   const form = detail.querySelector(".purchase-form");
-  const { payment, installments } = form.elements;
-  const installmentsField = form.querySelector("#installments-field");
+  const paymentField = form.querySelector(".payment-choice");
+  const installmentsField = form.querySelector(".installments-choice");
+  const installmentOptions = installmentsField.querySelector(".installment-options");
   const paymentTerms = form.querySelector("#payment-terms");
-  const getMethod = () => paymentMethods.find(method => method.id === payment.value);
-  payment.addEventListener("change", () => {
+  const getMethod = () => paymentMethods.find(method => method.id === form.elements.payment.value);
+  paymentField.addEventListener("change", () => {
     const method = getMethod();
-    const showInstallments = (method?.installments ?? 1) > 1;
-    paymentTerms.textContent = method?.terms ?? "";
-    paymentTerms.hidden = !method?.terms;
+    const showInstallments = method.installments > 1;
+    paymentTerms.textContent = method.terms ?? "";
     installmentsField.hidden = !showInstallments;
-    installments.disabled = !showInstallments;
-    installments.required = showInstallments;
-    installments.innerHTML = showInstallments
-      ? `<option value="" disabled selected>Selecione</option>${Array.from({ length: method.installments }, (_, index) => {
+    installmentsField.disabled = !showInstallments;
+    installmentOptions.innerHTML = showInstallments
+      ? Array.from({ length: method.installments }, (_, index) => {
         const count = index + 1;
-        return `<option value="${count}">${count === 1 ? "1x (à vista)" : `${count}x`}</option>`;
-      }).join("")}`
+        return `<label>
+          <input class="sr-only" type="radio" name="installments" value="${count}" required>
+          ${count}x
+        </label>`;
+      }).join("")
       : "";
   });
   form.addEventListener("formdata", ({ formData }) => {
