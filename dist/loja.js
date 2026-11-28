@@ -49,12 +49,61 @@ const body = document.querySelector("#drawer-body");
 const panelTitle = document.querySelector("#panel-title");
 const closeButton = drawer.querySelector("[data-close]");
 const whatsapp = document.querySelector('a[href^="https://wa.me/"]').href;
-const titles = { menu: "Menu", search: "Buscar produtos", favorites: "Favoritos" };
+const cartButton = document.querySelector(".cart-button");
+const titles = { menu: "Menu", search: "Buscar produtos", favorites: "Favoritos", cart: "Seu carrinho" };
 const favoriteKey = "amove.favorites";
+const cartKey = "amove.cart";
 
 let category = categories.includes(params.get("categoria")) ? params.get("categoria") : "Todos";
 let panel = "";
 let trigger;
+let cartStorageAvailable = true;
+let cart = readCart([]);
+
+function readCart(fallback) {
+  if (!cartStorageAvailable) return fallback;
+  try {
+    const saved = JSON.parse(localStorage.getItem(cartKey));
+    if (!Array.isArray(saved)) return [];
+    return saved.flatMap(line => {
+      const product = byId.get(line?.id);
+      if (!product?.sizes.includes(line.size) || !Number.isSafeInteger(line.qty) || line.qty < 1) return [];
+      const color = line.color ?? product.color;
+      return color === product.color ? [{ id: line.id, color, size: line.size, qty: line.qty }] : [];
+    });
+  } catch {
+    return fallback;
+  }
+}
+
+function matchingLine(line, choice) {
+  return line.id === choice.id && line.color === choice.color && line.size === choice.size;
+}
+
+function updateCartCount() {
+  const count = cart.reduce((total, line) => total + line.qty, 0);
+  const badge = cartButton.querySelector(".cart-count");
+  badge.textContent = count > 99 ? "99+" : count;
+  badge.hidden = count === 0;
+  cartButton.setAttribute("aria-label", `Carrinho, ${count} ${count === 1 ? "item" : "itens"}`);
+}
+
+async function updateCart(change) {
+  const save = () => {
+    const next = readCart(cart);
+    change(next);
+    cart = next;
+    try {
+      localStorage.setItem(cartKey, JSON.stringify(cart));
+    } catch {
+      cartStorageAvailable = false;
+    }
+  };
+  if (navigator.locks && cartStorageAvailable) await navigator.locks.request(cartKey, save);
+  else save();
+  updateCartCount();
+  if (panel === "cart") renderCartItems();
+}
 
 function readFavorites() {
   try {
@@ -146,6 +195,19 @@ function openPanel(name, source) {
         : `<p class="panel-text">Você ainda não salvou nenhuma peça.</p>
            <a href="${collectionUrl("Todos")}" class="button button-dark" data-category="Todos">Explorar coleção</a>`;
       break;
+    case "cart":
+      body.innerHTML = `<div class="cart-items"></div>
+        <form class="purchase-form cart-checkout" action="${whatsapp}" method="get" target="_blank" rel="noopener noreferrer" hidden>
+          <div class="cart-total"><span>Subtotal dos itens</span><strong class="cart-subtotal"></strong></div>
+          <p class="cart-note">Valores e disponibilidade serão confirmados pelo WhatsApp.</p>
+          ${paymentPicker("cart")}
+          <button class="button button-dark whatsapp-purchase" type="submit">
+            ${icon("whatsapp")} Enviar pedido pelo WhatsApp
+          </button>
+        </form>`;
+      bindPurchaseForm(body.querySelector(".cart-checkout"), () => cart);
+      renderCartItems();
+      break;
     case "menu":
       body.innerHTML = `<nav class="drawer-menu" aria-label="Menu">
         ${categories.map(label => `<a href="${collectionUrl(label)}" data-category="${label}">${label === "Todos" ? "Lançamentos" : label}</a>`).join("")}
@@ -158,22 +220,102 @@ function openPanel(name, source) {
   (name === "search" ? body.querySelector("#search-box") : closeButton).focus();
 }
 
-function purchaseMessage(product, { color, size, quantity, payment, installments }) {
-  const pieceLink = new URL(productUrl(product), location.href);
+function renderCartItems() {
+  const items = body.querySelector(".cart-items");
+  const checkout = body.querySelector(".cart-checkout");
+  checkout.hidden = cart.length === 0;
+  if (cart.length === 0) {
+    items.innerHTML = `<p class="panel-text">Seu carrinho está vazio.</p>
+      <a href="${collectionUrl("Todos")}" class="button button-dark" data-category="Todos">Explorar coleção</a>`;
+    return;
+  }
+  items.innerHTML = cart.map((line, index) => {
+    const product = byId.get(line.id);
+    const description = `${product.name}, tamanho ${line.size}`;
+    return `<article class="result">
+      <a class="result-photo" href="${productUrl(product)}" aria-label="Ver ${product.name}"><img src="${photo(product)}" alt=""></a>
+      <div class="result-details">
+        <a href="${productUrl(product)}">${product.name}</a>
+        <p>${line.color} · ${line.size} · ${money(product.price * line.qty)}</p>
+        <div class="cart-quantity">
+          <button class="icon-button" data-cart-line="${index}" data-cart-change="decrease"
+            aria-label="Diminuir quantidade de ${description}" ${line.qty === 1 ? "disabled" : ""}>${icon("minus")}</button>
+          <span>${line.qty}</span>
+          <button class="icon-button" data-cart-line="${index}" data-cart-change="increase"
+            aria-label="Aumentar quantidade de ${description}" ${line.qty === Number.MAX_SAFE_INTEGER ? "disabled" : ""}>${icon("plus")}</button>
+          <button class="cart-remove" data-cart-line="${index}" data-cart-change="remove"
+            aria-label="Remover ${description}">Remover</button>
+        </div>
+      </div>
+    </article>`;
+  }).join("") + `<a class="cart-continue" href="${collectionUrl("Todos")}" data-category="Todos">Continuar comprando</a>`;
+  const subtotal = cart.reduce((total, line) => total + byId.get(line.id).price * line.qty, 0);
+  checkout.querySelector(".cart-subtotal").textContent = money(subtotal);
+}
+
+function paymentPicker(prefix) {
+  return `<fieldset class="product-choice payment-choice">
+    <legend>Pagamento</legend>
+    <div class="choice-options payment-options">
+      ${paymentMethods.map(method => `<label>
+        <input class="sr-only" type="radio" name="payment" value="${method.id}" required>
+        ${icon(method.id)}<span>${method.choice ?? method.label}</span>
+      </label>`).join("")}
+    </div>
+  </fieldset>
+  <fieldset class="product-choice installments-choice" aria-describedby="${prefix}-payment-terms" hidden disabled>
+    <legend>Parcelas</legend>
+    <div class="choice-options installment-options"></div>
+    <p class="payment-terms" id="${prefix}-payment-terms"></p>
+  </fieldset>`;
+}
+
+function bindPurchaseForm(form, selectedItems) {
+  const paymentField = form.querySelector(".payment-choice");
+  const installmentsField = form.querySelector(".installments-choice");
+  const installmentOptions = installmentsField.querySelector(".installment-options");
+  const paymentTerms = form.querySelector(".payment-terms");
+  const getMethod = () => paymentMethods.find(method => method.id === form.elements.payment.value);
+  paymentField.addEventListener("change", () => {
+    const method = getMethod();
+    const showInstallments = method.installments > 1;
+    paymentTerms.textContent = method.terms ?? "";
+    installmentsField.hidden = !showInstallments;
+    installmentsField.disabled = !showInstallments;
+    installmentOptions.innerHTML = showInstallments
+      ? Array.from({ length: method.installments }, (_, index) => {
+        const count = index + 1;
+        return `<label><input class="sr-only" type="radio" name="installments" value="${count}" required>${count}x</label>`;
+      }).join("")
+      : "";
+  });
+  form.addEventListener("formdata", ({ formData }) => {
+    const items = selectedItems(formData);
+    const payment = getMethod();
+    const installments = Number(formData.get("installments") ?? 1);
+    [...formData.keys()].forEach(field => formData.delete(field));
+    formData.set("text", purchaseMessage(items, payment, installments));
+  });
+}
+
+function purchaseMessage(items, payment, installments) {
   return [
     "Olá! Gostaria de fazer este pedido.",
     "",
     "*Resumo do pedido AMOVE*",
-    `*Peça* · ${product.name}`,
-    `*Quantidade* · ${quantity}`,
-    `*Cor* · ${color}`,
-    `*Tamanho* · ${size}`,
+    ...items.flatMap(({ id, color, size, qty }) => {
+      const product = byId.get(id);
+      return [
+        "",
+        `*Peça* · ${product.name}`,
+        `*Quantidade* · ${qty} · *Cor* · ${color} · *Tamanho* · ${size}`,
+        new URL(productUrl(product), location.href).href
+      ];
+    }),
+    "",
     `*Pagamento* · ${payment.label}`,
     `*Parcelas* · ${installments === 1 ? "1x (à vista)" : `${installments}x`}`,
     ...(payment.terms ? [payment.terms] : []),
-    "",
-    "*Link da peça*",
-    pieceLink.href,
     "",
     "Podem confirmar a disponibilidade e o valor final?"
   ].join("\n");
@@ -241,26 +383,13 @@ function renderProduct() {
           </fieldset>
           <label class="quantity-field">
             Quantidade
-            <input name="quantity" type="number" min="1" step="1" value="1" required>
+            <input name="quantity" type="number" min="1" max="${Number.MAX_SAFE_INTEGER}" step="1" value="1" required>
           </label>
-          <fieldset class="product-choice payment-choice">
-            <legend>Pagamento</legend>
-            <div class="choice-options payment-options">
-              ${paymentMethods.map(method => `<label>
-                <input class="sr-only" type="radio" name="payment" value="${method.id}" required>
-                ${method.choice ?? method.label}
-              </label>`).join("")}
-            </div>
-          </fieldset>
-          <fieldset class="product-choice installments-choice" aria-describedby="payment-terms" hidden disabled>
-            <legend>Parcelas</legend>
-            <div class="choice-options installment-options"></div>
-            <p class="payment-terms" id="payment-terms"></p>
-          </fieldset>
-          <button class="button button-dark whatsapp-purchase" type="submit" aria-describedby="purchase-hint">
-            ${icon("whatsapp")} Comprar pelo WhatsApp
+          <button class="button button-cart" type="button" data-add-cart>
+            ${icon("bag")} Adicionar ao carrinho
           </button>
-          <p class="purchase-hint" id="purchase-hint">Confirme o pedido com a AMOVE pelo WhatsApp.</p>
+          ${paymentPicker("product")}
+          <button class="button button-dark whatsapp-purchase" type="submit">${icon("whatsapp")} Comprar pelo WhatsApp</button>
         </form>
         <div class="product-description">
           <h2>Sobre a peça</h2>
@@ -271,37 +400,28 @@ function renderProduct() {
     </div>`;
 
   const form = detail.querySelector(".purchase-form");
-  const paymentField = form.querySelector(".payment-choice");
-  const installmentsField = form.querySelector(".installments-choice");
-  const installmentOptions = installmentsField.querySelector(".installment-options");
-  const paymentTerms = form.querySelector("#payment-terms");
-  const getMethod = () => paymentMethods.find(method => method.id === form.elements.payment.value);
-  paymentField.addEventListener("change", () => {
-    const method = getMethod();
-    const showInstallments = method.installments > 1;
-    paymentTerms.textContent = method.terms ?? "";
-    installmentsField.hidden = !showInstallments;
-    installmentsField.disabled = !showInstallments;
-    installmentOptions.innerHTML = showInstallments
-      ? Array.from({ length: method.installments }, (_, index) => {
-        const count = index + 1;
-        return `<label>
-          <input class="sr-only" type="radio" name="installments" value="${count}" required>
-          ${count}x
-        </label>`;
-      }).join("")
-      : "";
-  });
-  form.addEventListener("formdata", ({ formData }) => {
-    const order = {
-      color: formData.get("color"),
-      size: formData.get("size"),
-      quantity: Number(formData.get("quantity")),
-      payment: getMethod(),
-      installments: Number(formData.get("installments") ?? 1)
+  bindPurchaseForm(form, formData => [{
+    id: product.id,
+    color: formData.get("color"),
+    size: formData.get("size"),
+    qty: Number(formData.get("quantity"))
+  }]);
+  const addButton = form.querySelector("[data-add-cart]");
+  addButton.addEventListener("click", async () => {
+    const inputs = form.querySelectorAll('[name="color"], [name="size"], [name="quantity"]');
+    if (![...inputs].every(input => input.reportValidity())) return;
+    const choice = {
+      id: product.id,
+      color: form.querySelector('[name="color"]:checked').value,
+      size: form.querySelector('[name="size"]:checked').value,
+      qty: form.elements.quantity.valueAsNumber
     };
-    ["color", "size", "quantity", "payment", "installments"].forEach(field => formData.delete(field));
-    formData.set("text", purchaseMessage(product, order));
+    await updateCart(lines => {
+      const existing = lines.find(line => matchingLine(line, choice));
+      if (existing) existing.qty = Math.min(Number.MAX_SAFE_INTEGER, existing.qty + choice.qty);
+      else lines.push(choice);
+    });
+    openPanel("cart", addButton);
   });
   const mainImage = detail.querySelector("#gallery-main");
   const thumbnails = detail.querySelectorAll("[data-view]");
@@ -360,5 +480,40 @@ document.addEventListener("click", event => {
   }
 });
 
+body.addEventListener("click", async event => {
+  const control = event.target.closest("[data-cart-change]");
+  if (!control) return;
+  const index = Number(control.dataset.cartLine);
+  const change = control.dataset.cartChange;
+  const choice = cart[index];
+  if (!choice) return;
+  await updateCart(lines => {
+    const position = lines.findIndex(line => matchingLine(line, choice));
+    if (position === -1) return;
+    const line = lines[position];
+    if (change === "remove") lines.splice(position, 1);
+    else if (change === "decrease" && line.qty > 1) line.qty -= 1;
+    else if (change === "increase" && line.qty < Number.MAX_SAFE_INTEGER) line.qty += 1;
+  });
+  if (panel === "cart") {
+    const replacement = body.querySelector(`[data-cart-line="${index}"][data-cart-change="${change}"]:not(:disabled)`);
+    (replacement ?? body.querySelector(".cart-continue, .cart-items a") ?? closeButton).focus();
+  }
+});
+
+function refreshCart() {
+  cart = readCart(cart);
+  updateCartCount();
+  if (panel === "cart") renderCartItems();
+}
+
+window.addEventListener("storage", event => {
+  if (event.key === cartKey || event.key === null) refreshCart();
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) refreshCart();
+});
+
+updateCartCount();
 if (catalog) renderCatalog();
 if (detail) renderProduct();
