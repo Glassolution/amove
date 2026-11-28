@@ -14,6 +14,7 @@ const newPiece = location.pathname === "/painel/pecas/nova";
 const currentView = location.pathname.endsWith("/pedidos") ? "orders" : location.pathname.endsWith("/loja") ? "store" : "catalog";
 const catalogUrl = "/painel";
 const editUrl = id => `/painel/pecas/${id}/editar`;
+const categoryPresets = ["Blusas", "Jaquetas Fitness"];
 let dirty = false;
 
 document.querySelector(`[data-view="${currentView}"]`).setAttribute("aria-current", "page");
@@ -158,7 +159,7 @@ async function upload(file) {
 function prepareInventory(editor, piece) {
   const presets = ["PP", "P", "M", "G", "GG", "XG"];
   const rows = new Map();
-  const sizes = new Set();
+  const sizes = new Set(piece.variants.length ? [] : presets.slice(0, 5));
   for (const variant of piece.variants) {
     sizes.add(variant.size);
     if (!rows.has(variant.color)) rows.set(variant.color, {
@@ -184,7 +185,7 @@ function prepareInventory(editor, piece) {
     updatePhotoColors();
     if (!colors.length || !order.length) {
       const missing = !colors.length && !order.length ? "Adicione uma cor e selecione um tamanho" : !colors.length ? "Adicione uma cor" : "Selecione um tamanho";
-      table.innerHTML = `<p class="empty">${missing} para abrir a grade de estoque.</p>`;
+      table.innerHTML = `<p class="stock-empty">${missing} para preencher as quantidades.</p>`;
       return;
     }
     table.innerHTML = `<div class="matrix-wrap" tabindex="0" role="region" aria-label="Grade de estoque">
@@ -195,7 +196,10 @@ function prepareInventory(editor, piece) {
             <input type="color" value="${escape(row.swatch)}" class="row-swatch" aria-label="Tom de ${escape(row.name)}">
             <input value="${escape(row.name)}" class="row-color" maxlength="35" aria-label="Nome da cor ${escape(row.name)}" required>
           </div></th>
-          ${order.map(size => `<td><input type="number" class="stock-input" min="0" max="99999" step="1" placeholder="0" value="${escape(row.stock.get(size) ?? "")}" data-stock-size="${escape(size)}" aria-label="Estoque de ${escape(row.name)}, tamanho ${escape(size)}"></td>`).join("")}
+          ${order.map(size => `<td class="stock-cell">
+            <span class="stock-size-label" aria-hidden="true">${escape(size)}</span>
+            <input type="number" class="stock-input" min="0" max="99999" step="1" placeholder="Qtd." value="${escape(row.stock.get(size) ?? "")}" data-stock-size="${escape(size)}" aria-label="Quantidade de peças da cor ${escape(row.name)}, tamanho ${escape(size)}">
+          </td>`).join("")}
           <td><button type="button" class="quiet" data-remove-color aria-label="Remover cor ${escape(row.name)}">Remover</button></td>
         </tr>`).join("")}</tbody>
       </table></div>`;
@@ -207,7 +211,6 @@ function prepareInventory(editor, piece) {
       colors.forEach(row => row.stock.delete(size));
     } else {
       sizes.add(size);
-      colors.forEach(row => row.stock.set(size, "0"));
     }
     dirty = true;
     setStatus(inventoryStatus, "");
@@ -221,7 +224,7 @@ function prepareInventory(editor, piece) {
       colorInput.focus();
       return;
     }
-    colors.push({ name, swatch: swatch.value, stock: new Map([...sizes].map(size => [size, "0"])) });
+    colors.push({ name, swatch: swatch.value, stock: new Map() });
     colorInput.value = "";
     dirty = true;
     setStatus(inventoryStatus, "");
@@ -279,7 +282,7 @@ function prepareInventory(editor, piece) {
     const tr = field.closest("[data-row]");
     tr.querySelector(".row-swatch").setAttribute("aria-label", `Tom de ${name}`);
     tr.querySelector("[data-remove-color]").setAttribute("aria-label", `Remover cor ${name}`);
-    tr.querySelectorAll("[data-stock-size]").forEach(input => input.setAttribute("aria-label", `Estoque de ${name}, tamanho ${input.dataset.stockSize}`));
+    tr.querySelectorAll("[data-stock-size]").forEach(input => input.setAttribute("aria-label", `Quantidade de peças da cor ${name}, tamanho ${input.dataset.stockSize}`));
     updatePhotoColors();
   });
   table.addEventListener("click", event => {
@@ -310,7 +313,9 @@ async function showEditor() {
   const piece = found ?? { id: crypto.randomUUID(), version: 0, name: "", category: "", price: null,
     sale: null, description: "", active: false, images: [], variants: [] };
   main.innerHTML = `<a class="back" href="${catalogUrl}">Voltar para peças</a>
-    <header class="page-heading"><div><h1>${found ? "Editar peça" : "Nova peça"}</h1><p class="secondary">${found ? escape(piece.name) : "Preencha os dados, adicione as fotos e configure o estoque."}</p></div></header>`;
+    <header class="page-heading"><div><h1>${found ? "Editar peça" : "Nova peça"}</h1><p class="secondary">${found ? escape(piece.name) : "Preencha os dados, configure o estoque e adicione as fotos."}</p></div>
+      <a class="button soft" href="#estoque">Ir para estoque</a>
+    </header>`;
   main.append(document.querySelector("#product-template").content.cloneNode(true));
   const editor = main.querySelector("#product-editor");
   const fields = editor.elements;
@@ -319,13 +324,25 @@ async function showEditor() {
   const save = editor.querySelector('button[type="submit"]');
   let uploading = false;
   fields.name.value = piece.name;
+  const categories = [...new Set([...categoryPresets, ...catalog.map(item => item.category)])]
+    .sort((first, second) => first.localeCompare(second, "pt-BR"));
+  fields.category.innerHTML = `<option value="" disabled>Selecione uma categoria</option>
+    ${categories.map(category => `<option value="${escape(category)}">${escape(category)}</option>`).join("")}
+    <option value="nova-categoria" data-custom>Nova categoria…</option>`;
   fields.category.value = piece.category;
+  const customCategory = () => fields.category.selectedOptions[0]?.hasAttribute("data-custom");
+  const syncCustomCategory = () => {
+    const show = Boolean(customCategory());
+    editor.querySelector("#custom-category-field").hidden = !show;
+    fields.customCategory.disabled = !show;
+    fields.customCategory.required = show;
+  };
+  syncCustomCategory();
+  fields.category.addEventListener("change", syncCustomCategory);
   fields.description.value = piece.description;
   fields.price.value = piece.price === null ? "" : (piece.price / 100).toFixed(2).replace(".", ",");
   fields.sale.value = piece.sale === null ? "" : (piece.sale / 100).toFixed(2).replace(".", ",");
   fields.active.checked = piece.active;
-  editor.querySelector("#category-options").innerHTML = [...new Set(catalog.map(item => item.category))]
-    .map(category => `<option value="${escape(category)}"></option>`).join("");
   photos.innerHTML = piece.images.map(photoRow).join("");
   const getVariants = prepareInventory(editor, piece);
   function showCover() {
@@ -386,7 +403,8 @@ async function showEditor() {
     setStatus(status, "Salvando peça…");
     try {
       const input = {
-        version: piece.version, name: fields.name.value, category: fields.category.value, description: fields.description.value,
+        version: piece.version, name: fields.name.value,
+        category: customCategory() ? fields.customCategory.value : fields.category.value, description: fields.description.value,
         price: cents(fields.price.value), sale: cents(fields.sale.value, true), active: fields.active.checked,
         images: [...photos.querySelectorAll(".photo-row")].map(row => ({
           url: row.dataset.url, label: row.querySelector(".photo-label").value, color: row.querySelector(".photo-color").value

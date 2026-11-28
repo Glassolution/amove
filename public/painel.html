@@ -26,23 +26,15 @@
         <h2 id="details-title">Dados da peça</h2>
         <div class="editor-grid">
           <label>Nome<input name="name" maxlength="90" required></label>
-          <label>Categoria<input name="category" maxlength="32" list="category-options" required><datalist id="category-options"></datalist></label>
+          <label>Categoria<select name="category" required></select></label>
+          <label class="span-grid" id="custom-category-field" hidden>Nome da nova categoria<input name="customCategory" maxlength="32" disabled></label>
           <label class="span-grid">Descrição<textarea name="description" maxlength="2400" rows="3" required></textarea></label>
           <label>Preço normal em reais<input name="price" placeholder="169,90" inputmode="decimal" required></label>
           <label>Preço promocional em reais<input name="sale" placeholder="Opcional" inputmode="decimal"></label>
         </div>
       </section>
-      <section class="card editor-section" aria-labelledby="photos-title">
-        <div class="section-heading">
-          <div><h2 id="photos-title">Fotos</h2><p class="secondary">Escolha a capa e, se quiser, associe fotos a uma cor.</p></div>
-          <label class="button soft upload-button">Adicionar fotos<input type="file" id="product-uploads" accept="image/jpeg,image/png,image/webp,image/avif" multiple></label>
-        </div>
-        <div id="photos"></div>
-        <datalist id="photo-colors"></datalist>
-      </section>
-      <section class="card editor-section" aria-labelledby="variants-title">
-        <h2 id="variants-title">Cores, tamanhos e estoque</h2>
-        <p class="secondary section-note">Adicione as cores e os tamanhos. Na grade, informe quantas unidades você tem de cada combinação. Use <strong>0</strong> quando esgotar.</p>
+      <section class="card editor-section inventory-section" id="estoque" tabindex="-1" aria-labelledby="variants-title">
+        <h2 id="variants-title">Estoque por cor e tamanho</h2>
         <div class="inventory-setup">
           <div>
             <h3>Cores</h3>
@@ -53,7 +45,7 @@
             </div>
           </div>
           <div>
-            <h3>Tamanhos</h3>
+            <h3>Tamanhos da grade</h3>
             <div class="size-chips" id="size-chips" aria-label="Selecionar tamanhos"></div>
             <div class="add-size">
               <label>Outro tamanho<input id="new-size" placeholder="Ex. U ou 42" maxlength="16"></label>
@@ -62,7 +54,19 @@
           </div>
         </div>
         <p id="inventory-status" class="message" role="status" hidden></p>
+        <div class="stock-heading">
+          <h3>Quantidade de peças</h3>
+          <p class="secondary">Digite o número de unidades em cada tamanho da cor. Use <strong>0</strong> se esgotou e deixe em branco os tamanhos que não fazem parte da peça.</p>
+        </div>
         <div id="variants"></div>
+      </section>
+      <section class="card editor-section" aria-labelledby="photos-title">
+        <div class="section-heading">
+          <div><h2 id="photos-title">Fotos</h2><p class="secondary">Escolha a capa e, se quiser, associe fotos a uma cor.</p></div>
+          <label class="button soft upload-button">Adicionar fotos<input type="file" id="product-uploads" accept="image/jpeg,image/png,image/webp,image/avif" multiple></label>
+        </div>
+        <div id="photos"></div>
+        <datalist id="photo-colors"></datalist>
       </section>
       <div class="editor-footer card">
         <div><label class="check"><input name="active" type="checkbox"> Publicar na vitrine</label><p class="secondary">Salve com a opção desmarcada para manter a peça oculta.</p></div>

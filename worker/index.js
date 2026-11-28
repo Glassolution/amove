@@ -79,6 +79,16 @@ async function isAdmin(request, env) {
   const digest = await activeDigest(env);
   return equal(parts[2], await sign(env.AMOVE_ADMIN_KEY, `${parts[1]}.${digest}`));
 }
+async function storefrontPage(request, env, file) {
+  const page = await asset(file).text();
+  const admin = await isAdmin(request, env).catch(() => false);
+  const shortcut = admin ? `<a class="icon-button admin-shortcut" href="/painel" title="Painel administrativo" aria-label="Painel administrativo">
+    <svg class="icon" aria-hidden="true"><use href="/assets/icones.svg?v=admin-shortcut#settings"/></svg>
+  </a>` : "";
+  return response(page.replace("<!-- admin-shortcut -->", shortcut), {
+    "Content-Type": types.html, "Cache-Control": "private, no-store", "Vary": "Cookie"
+  });
+}
 function inputString(value, max, label, optional = false) {
   check(typeof value === "string", `Preencha ${label}.`);
   const valueTrimmed = value.trim();
@@ -342,14 +352,14 @@ export default {
       }
       if (method === "GET" && path === "/acesso-admin") return asset("/acesso.html");
       if (method === "GET" && path === "/acesso.js") return asset(path);
-      if (method === "GET" && path === "/") return asset("/index.html");
-      if (method === "GET" && path === "/produto") return asset("/produto.html");
+      if (method === "GET" && (path === "/" || path === "/index.html")) return await storefrontPage(request, env, "/index.html");
+      if (method === "GET" && (path === "/produto" || path === "/produto.html")) return await storefrontPage(request, env, "/produto.html");
       if (method === "GET" && /^\/midia\/[0-9a-f-]{36}\.(webp|jpg|png|avif)$/.test(path)) {
         const file = await env.BUCKET.get(path.slice(7));
         return file ? response(file.body, { "Content-Type": types[path.split(".").at(-1)], "Cache-Control": "public,max-age=31536000,immutable" })
           : response("Imagem não encontrada.", {}, 404);
       }
-      if (method === "GET" && (path.startsWith("/assets/") || ["/index.html", "/produto.html", "/loja.js", "/loja.css"].includes(path))) {
+      if (method === "GET" && (path.startsWith("/assets/") || ["/loja.js", "/loja.css"].includes(path))) {
         return asset(path, path.startsWith("/assets/") ? "public,max-age=3600" : "no-store");
       }
       return response("Página não encontrada.", { "Content-Type": "text/plain; charset=utf-8" }, 404);
