@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#42291e">
+  <meta name="description" content="AMOVE, moda fitness feminina. Descubra leggings, tops, shorts e conjuntos em tons naturais.">
+  <title>AMOVE | Seu treino com mais estilo</title>
+  <link rel="icon" href="assets/simbolo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="loja.css">
+  <script src="loja.js" defer></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 100 100"><path fill="currentColor" d="M38 0h24l38 100H74zM28 26l12 35-14 39H0z"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.5 15.5 4.6 4.6"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path d="M20.8 8.4c0 4.4-8.8 9.9-8.8 9.9s-8.8-5.5-8.8-9.9a4.4 4.4 0 0 1 8.8-.5 4.4 4.4 0 0 1 8.8.5Z"/></symbol>
+    <symbol id="bag" viewBox="0 0 24 24"><path d="M5 8h14l1.2 12H3.8L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  </svg>
+  <a href="#colecao" class="skip">Pular para o catálogo</a>
+  <div class="topline">AMOVE <span></span> Seu treino com mais estilo.</div>
+  <header class="header">
+    <div class="header-inner">
+      <button class="icon-button mobile-menu" aria-label="Abrir menu" data-panel="menu"><svg class="icon"><use href="#menu"/></svg></button>
+      <a href="#" class="logo" aria-label="AMOVE, início">
+        <svg><use href="#mark"/></svg><span>AMOVE</span>
+      </a>
+      <nav aria-label="Navegação principal" class="main-nav">
+        <a href="#colecao" data-category="Todos">Lançamentos</a>
+        <a href="#colecao" data-category="Leggings">Leggings</a>
+        <a href="#colecao" data-category="Tops">Tops</a>
+        <a href="#colecao" data-category="Shorts">Shorts</a>
+        <a href="#colecao" data-category="Conjuntos">Conjuntos</a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button" aria-label="Buscar produtos" data-panel="search"><svg class="icon"><use href="#search"/></svg></button>
+        <button class="icon-button header-favorites" aria-label="Favoritos" data-panel="favorites"><svg class="icon"><use href="#heart"/></svg></button>
+        <button class="icon-button bag-button" aria-label="Sacola, 0 itens" data-panel="cart"><svg class="icon"><use href="#bag"/></svg><span id="bag-count" aria-hidden="true">0</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <img class="hero-image" src="assets/campanha.webp" width="1536" height="1024" alt="Duas mulheres vestindo conjuntos fitness cacau e oliva sob a luz do fim de tarde" fetchpriority="high">
+      <div class="hero-shade"></div>
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow hero-kicker"><span></span> COLEÇÃO ESSÊNCIA</p>
+          <h1 id="hero-title">Movimento<br><em>com estilo.</em></h1>
+          <p>Moda fitness em tons naturais, do treino ao dia a dia.</p>
+          <a href="#colecao" class="button button-cream" data-category="Todos">Explorar coleção</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="collection shell" id="colecao" aria-labelledby="collection-title">
+      <div class="collection-intro">
+        <h2 id="collection-title">Explore a coleção</h2>
+      </div>
+      <div class="catalog-tools">
+        <div class="filters" aria-label="Filtrar por categoria">
+          <button class="filter" data-category="Todos" aria-pressed="true">Ver tudo</button>
+          <button class="filter" data-category="Leggings" aria-pressed="false">Leggings</button>
+          <button class="filter" data-category="Tops" aria-pressed="false">Tops</button>
+          <button class="filter" data-category="Shorts" aria-pressed="false">Shorts</button>
+          <button class="filter" data-category="Conjuntos" aria-pressed="false">Conjuntos</button>
+        </div>
+        <div class="sort">
+          <select id="sort" aria-label="Ordenar produtos">
+            <option value="featured">Destaques</option>
+            <option value="ascending">Menor preço</option>
+            <option value="descending">Maior preço</option>
+          </select>
+          <svg class="icon"><use href="#chevron"/></svg>
+        </div>
+      </div>
+      <p id="catalog-count" class="sr-only" aria-live="polite"></p>
+      <div id="catalog" class="catalog"></div>
+      <noscript>Ative o JavaScript para explorar os produtos e usar a sacola.</noscript>
+    </section>
+
+    <section class="brand-story" id="sobre">
+      <div class="shell brand-inner">
+        <svg class="brand-mark" aria-hidden="true"><use href="#mark"/></svg>
+        <div>
+          <h2>Seu treino com mais estilo.</h2>
+          <p>A AMOVE combina tons naturais e modelagens esportivas em peças feitas para acompanhar seu ritmo.</p>
+        </div>
+        <a class="button button-outline" href="#colecao" data-category="Todos">Ver coleção</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <a href="#" class="logo" aria-label="AMOVE, início"><svg><use href="#mark"/></svg><span>AMOVE</span></a>
+      <nav aria-label="Navegação no rodapé"><a href="#colecao" data-category="Todos">Coleção</a><a href="#sobre">Sobre a AMOVE</a><button data-panel="favorites">Favoritos</button></nav>
+      <p>Vitrine demonstrativa. Produtos e preços ilustrativos.</p>
+    </div>
+  </footer>
+
+  <dialog id="drawer" class="drawer" aria-labelledby="panel-title">
+    <div class="drawer-header">
+      <h2 id="panel-title"></h2>
+      <button class="icon-button" aria-label="Fechar janela" data-close><svg class="icon"><use href="#close"/></svg></button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </dialog>
+  <p id="announcement" class="sr-only" role="status"></p>
+</body>
+</html>
