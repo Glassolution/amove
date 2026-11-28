@@ -1,29 +1,9 @@
 "use strict";
 
-const products = [
-  {
-    id: "legging-cacau", name: "Legging Essencial", category: "Leggings", color: "Cacau",
-    swatch: "#593b2c", price: 16990, sizes: ["PP", "P", "M", "G", "GG"],
-    description: "Legging de cintura alta em marrom cacau. Combine com um top do mesmo tom para um look monocromático."
-  },
-  {
-    id: "top-areia", name: "Top Aura", category: "Tops", color: "Areia",
-    swatch: "#ceb398", price: 9990, sizes: ["PP", "P", "M", "G"],
-    description: "Top esportivo com decote quadrado e alças largas em tom areia."
-  },
-  {
-    id: "short-oliva", name: "Short Movimento", category: "Shorts", color: "Oliva",
-    swatch: "#51533a", price: 11990, sizes: ["P", "M", "G", "GG"],
-    description: "Short ciclista de cintura alta em verde-oliva. Use com um top esportivo ou uma camiseta ampla."
-  },
-  {
-    id: "conjunto-preto", name: "Conjunto Studio", category: "Conjuntos", color: "Preto",
-    swatch: "#292626", price: 23990, sizes: ["PP", "P", "M", "G", "GG"],
-    description: "Conjunto preto com top de decote redondo e legging de cintura alta."
-  }
-];
+let products = [];
+let settings;
 
-const byId = new Map(products.map(product => [product.id, product]));
+const byId = new Map();
 const paymentMethods = [
   { id: "pix", label: "Pix", installments: 1 },
   { id: "cash", label: "Dinheiro", installments: 1 },
@@ -33,12 +13,21 @@ const paymentMethods = [
     terms: "As taxas do crédito seguem as condições da InfinitePay."
   }
 ];
-const categories = ["Todos", ...new Set(products.map(product => product.category))];
+let categories = ["Todos"];
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const money = cents => currency.format(cents / 100);
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="assets/icones.svg#${name}"/></svg>`;
-const photo = (product, suffix = "") => `assets/${product.id}${suffix}.webp`;
-const productUrl = product => `produto.html?item=${product.id}`;
+const photo = product => product.images[0]?.url ?? "/assets/simbolo.svg";
+const effectivePrice = product => product.sale ?? product.price;
+const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+})[char]);
+const colorsOf = product => [...new Map(product.variants.map(item => [item.color, item])).values()];
+const available = product => product.variants.some(item => item.available);
+const priceLabel = product => product.sale === null
+  ? money(product.price)
+  : `<del>${money(product.price)}</del> ${money(product.sale)}`;
+const productUrl = product => `/produto?item=${product.id}`;
 const normalize = text => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
 const params = new URLSearchParams(location.search);
 const catalog = document.querySelector("#catalog");
@@ -48,7 +37,6 @@ const drawer = document.querySelector("#drawer");
 const body = document.querySelector("#drawer-body");
 const panelTitle = document.querySelector("#panel-title");
 const closeButton = drawer.querySelector("[data-close]");
-const whatsapp = document.querySelector('a[href^="https://wa.me/"]').href;
 const cartButton = document.querySelector(".cart-button");
 const titles = { menu: "Menu", search: "Buscar produtos", favorites: "Favoritos", cart: "Seu carrinho" };
 const favoriteKey = "amove.favorites";
@@ -58,7 +46,7 @@ let category = categories.includes(params.get("categoria")) ? params.get("catego
 let panel = "";
 let trigger;
 let cartStorageAvailable = true;
-let cart = readCart([]);
+let cart = [];
 
 function readCart(fallback) {
   if (!cartStorageAvailable) return fallback;
@@ -67,9 +55,10 @@ function readCart(fallback) {
     if (!Array.isArray(saved)) return [];
     return saved.flatMap(line => {
       const product = byId.get(line?.id);
-      if (!product?.sizes.includes(line.size) || !Number.isSafeInteger(line.qty) || line.qty < 1) return [];
-      const color = line.color ?? product.color;
-      return color === product.color ? [{ id: line.id, color, size: line.size, qty: line.qty }] : [];
+      if (!product || !Number.isSafeInteger(line.qty) || line.qty < 1) return [];
+      const color = line.color ?? product.variants[0]?.color;
+      return product.variants.some(item => item.color === color && item.size === line.size)
+        ? [{ id: line.id, color, size: line.size, qty: line.qty }] : [];
     });
   } catch {
     return fallback;
@@ -114,7 +103,7 @@ function readFavorites() {
   }
 }
 
-const favorites = readFavorites();
+let favorites = new Set();
 
 function favoriteLabel(product, pressed) {
   return `${pressed ? "Remover dos favoritos" : "Adicionar aos favoritos"}: ${product.name}`;
@@ -122,7 +111,7 @@ function favoriteLabel(product, pressed) {
 
 function favoriteButton(product) {
   const pressed = favorites.has(product.id);
-  return `<button class="icon-button favorite" aria-label="${favoriteLabel(product, pressed)}" aria-pressed="${pressed}" data-favorite="${product.id}">${icon("heart")}</button>`;
+  return `<button class="icon-button favorite" aria-label="${escape(favoriteLabel(product, pressed))}" aria-pressed="${pressed}" data-favorite="${product.id}">${icon("heart")}</button>`;
 }
 
 function renderCatalog() {
@@ -130,32 +119,32 @@ function renderCatalog() {
     button.setAttribute("aria-pressed", String(button.dataset.category === category))
   );
   const visible = products.filter(product => category === "Todos" || category === product.category);
-  if (sort.value === "ascending") visible.sort((a, b) => a.price - b.price);
-  if (sort.value === "descending") visible.sort((a, b) => b.price - a.price);
+  if (sort.value === "ascending") visible.sort((a, b) => effectivePrice(a) - effectivePrice(b));
+  if (sort.value === "descending") visible.sort((a, b) => effectivePrice(b) - effectivePrice(a));
   document.querySelector("#catalog-count").textContent = `${visible.length} ${visible.length === 1 ? "produto" : "produtos"}`;
-  catalog.innerHTML = visible.map(product => `
+  catalog.innerHTML = visible.length ? visible.map(product => `
     <article class="product">
       <div class="product-image">
-        <a class="product-photo" href="${productUrl(product)}" aria-label="Ver ${product.name}">
-          <img src="${photo(product)}" alt="${product.name} na cor ${product.color}" width="621" height="621" loading="lazy">
+        <a class="product-photo" href="${productUrl(product)}" aria-label="Ver ${escape(product.name)}">
+          <img src="${photo(product)}" alt="${escape(product.name)}" width="621" height="621" loading="lazy">
         </a>
         ${favoriteButton(product)}
       </div>
       <div class="product-info">
-        <h3><a href="${productUrl(product)}">${product.name}</a></h3>
-        <p><span class="swatch" style="background:${product.swatch}" aria-hidden="true"></span> ${product.color}</p>
-        <p class="price">${money(product.price)}</p>
+        <h3><a href="${productUrl(product)}">${escape(product.name)}</a></h3>
+        <p>${colorsOf(product).map(item => `<span class="swatch" style="background:${item.swatch ?? product.swatch}" aria-hidden="true"></span>`).join("")} ${available(product) ? escape(colorsOf(product).map(item => item.color).join(", ")) : "Esgotado"}</p>
+        <p class="price">${priceLabel(product)}</p>
       </div>
-    </article>`).join("");
+    </article>`).join("") : "<p>Nenhuma peça nesta categoria.</p>";
 }
 
 function resultItem(product, action = "") {
   const url = productUrl(product);
   return `<article class="result">
-    <a class="result-photo" href="${url}" aria-label="Ver ${product.name}"><img src="${photo(product)}" alt=""></a>
+    <a class="result-photo" href="${url}" aria-label="Ver ${escape(product.name)}"><img src="${photo(product)}" alt=""></a>
     <div class="result-details">
-      <a href="${url}">${product.name}</a>
-      <p>${product.color} · ${money(product.price)}</p>
+      <a href="${url}">${escape(product.name)}</a>
+      <p>${priceLabel(product)}</p>
     </div>
     ${action}
   </article>`;
@@ -164,7 +153,7 @@ function resultItem(product, action = "") {
 function renderSearch(term) {
   const query = normalize(term);
   const results = products.filter(product =>
-    normalize(`${product.name} ${product.category} ${product.color}`).includes(query)
+    normalize(`${product.name} ${product.category} ${colorsOf(product).map(item => item.color).join(" ")}`).includes(query)
   );
   body.querySelector("#search-results").innerHTML = results.length
     ? results.map(product => resultItem(product)).join("")
@@ -172,7 +161,7 @@ function renderSearch(term) {
 }
 
 function collectionUrl(filter) {
-  return catalog ? "#colecao" : `./?categoria=${filter}#colecao`;
+  return catalog ? "#colecao" : `/?categoria=${encodeURIComponent(filter)}#colecao`;
 }
 
 function openPanel(name, source) {
@@ -197,7 +186,7 @@ function openPanel(name, source) {
       break;
     case "cart":
       body.innerHTML = `<div class="cart-items"></div>
-        <form class="purchase-form cart-checkout" action="${whatsapp}" method="get" target="_blank" rel="noopener noreferrer" hidden>
+        <form class="purchase-form cart-checkout" action="/api/pedidos" method="post" hidden>
           <div class="cart-total"><span>Subtotal dos itens</span><strong class="cart-subtotal"></strong></div>
           <p class="cart-note">Valores e disponibilidade serão confirmados pelo WhatsApp.</p>
           ${paymentPicker("cart")}
@@ -211,7 +200,7 @@ function openPanel(name, source) {
       break;
     case "menu":
       body.innerHTML = `<nav class="drawer-menu" aria-label="Menu">
-        ${categories.map(label => `<a href="${collectionUrl(label)}" data-category="${label}">${label === "Todos" ? "Lançamentos" : label}</a>`).join("")}
+        ${categories.map(label => `<a href="${collectionUrl(label)}" data-category="${escape(label)}">${label === "Todos" ? "Lançamentos" : escape(label)}</a>`).join("")}
         <a href="${catalog ? "" : "./"}#sobre" data-close>Sobre a Move</a>
         <button data-panel="favorites">Favoritos</button>
       </nav>`;
@@ -232,12 +221,12 @@ function renderCartItems() {
   }
   items.innerHTML = cart.map((line, index) => {
     const product = byId.get(line.id);
-    const description = `${product.name}, tamanho ${line.size}`;
+    const description = `${escape(product.name)}, tamanho ${escape(line.size)}`;
     return `<article class="result">
-      <a class="result-photo" href="${productUrl(product)}" aria-label="Ver ${product.name}"><img src="${photo(product)}" alt=""></a>
+      <a class="result-photo" href="${productUrl(product)}" aria-label="Ver ${escape(product.name)}"><img src="${photo(product)}" alt=""></a>
       <div class="result-details">
-        <a href="${productUrl(product)}">${product.name}</a>
-        <p>${line.color} · ${line.size} · ${money(product.price * line.qty)}</p>
+        <a href="${productUrl(product)}">${escape(product.name)}</a>
+        <p>${escape(line.color)} · ${escape(line.size)} · ${money(effectivePrice(product) * line.qty)}</p>
         <div class="cart-quantity">
           <button class="icon-button" data-cart-line="${index}" data-cart-change="decrease"
             aria-label="Diminuir quantidade de ${description}" ${line.qty === 1 ? "disabled" : ""}>${icon("minus")}</button>
@@ -250,7 +239,7 @@ function renderCartItems() {
       </div>
     </article>`;
   }).join("") + `<a class="cart-continue" href="${collectionUrl("Todos")}" data-category="Todos">Continuar comprando</a>`;
-  const subtotal = cart.reduce((total, line) => total + byId.get(line.id).price * line.qty, 0);
+  const subtotal = cart.reduce((total, line) => total + effectivePrice(byId.get(line.id)) * line.qty, 0);
   checkout.querySelector(".cart-subtotal").textContent = money(subtotal);
 }
 
@@ -291,13 +280,6 @@ function bindPurchaseForm(form, selectedItems, afterHandoff) {
   const installmentOptions = installmentsField.querySelector(".installment-options");
   const paymentTerms = form.querySelector(".payment-terms");
   const getMethod = () => paymentMethods.find(method => method.id === form.elements.payment.value);
-  let handingOff = false;
-  if (afterHandoff) {
-    form.addEventListener("submit", event => {
-      if (handingOff) event.preventDefault();
-      else handingOff = true;
-    });
-  }
   paymentField.addEventListener("change", () => {
     const method = getMethod();
     const showInstallments = method.installments > 1;
@@ -311,47 +293,65 @@ function bindPurchaseForm(form, selectedItems, afterHandoff) {
       }).join("")
       : "";
   });
-  form.addEventListener("formdata", ({ formData }) => {
-    const items = selectedItems(formData);
-    const payment = getMethod();
-    const installments = Number(formData.get("installments") ?? 1);
-    [...formData.keys()].forEach(field => formData.delete(field));
-    formData.set("text", purchaseMessage(items, payment, installments));
-    if (handingOff) {
-      const submittedItems = items.map(item => ({ ...item }));
-      // Let the browser finish the WhatsApp handoff before changing the cart.
-      setTimeout(async () => {
-        try {
-          await afterHandoff(submittedItems);
-        } finally {
-          handingOff = false;
-        }
-      }, 0);
+  const status = document.createElement("p");
+  status.className = "order-status";
+  status.setAttribute("role", "status");
+  form.append(status);
+  let pending = false;
+  let lastAttempt;
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (pending) return;
+    const formData = new FormData(form);
+    const items = selectedItems(formData).map(item => ({ ...item }));
+    if (!items.length) return;
+    pending = true;
+    const popup = window.open("about:blank", "_blank");
+    if (popup) {
+      popup.opener = null;
+      popup.document.title = "Preparando pedido · AMOVE";
+      popup.document.body.textContent = "Preparando seu pedido para o WhatsApp…";
+    }
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    status.textContent = "Preparando o pedido…";
+    const selection = { items, payment: getMethod().id, installments: Number(formData.get("installments") ?? 1) };
+    const signature = JSON.stringify(selection);
+    if (lastAttempt?.signature !== signature) lastAttempt = { signature, id: crypto.randomUUID() };
+    try {
+      const reply = await fetch("/api/pedidos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...selection, id: lastAttempt.id, visitor: visitorId() })
+      });
+      const data = await reply.json();
+      if (!reply.ok) throw new Error(data.error);
+      lastAttempt = null;
+      if (afterHandoff) await afterHandoff(items);
+      status.textContent = "";
+      if (popup && !popup.closed) popup.location.replace(data.url);
+      else window.location.assign(data.url);
+    } catch (error) {
+      if (popup && !popup.closed) popup.close();
+      status.textContent = error instanceof TypeError ? "Confira a conexão e tente novamente." : error.message;
+    } finally {
+      pending = false;
+      submit.disabled = false;
     }
   });
 }
 
-function purchaseMessage(items, payment, installments) {
-  return [
-    "Olá! Gostaria de fazer este pedido.",
-    "",
-    "*Resumo do pedido AMOVE*",
-    ...items.flatMap(({ id, color, size, qty }) => {
-      const product = byId.get(id);
-      return [
-        "",
-        `*Peça* · ${product.name}`,
-        `*Quantidade* · ${qty} · *Cor* · ${color} · *Tamanho* · ${size}`,
-        new URL(productUrl(product), location.href).href
-      ];
-    }),
-    "",
-    `*Pagamento* · ${payment.label}`,
-    `*Parcelas* · ${installments === 1 ? "1x (à vista)" : `${installments}x`}`,
-    ...(payment.terms ? [payment.terms] : []),
-    "",
-    "Podem confirmar a disponibilidade e o valor final?"
-  ].join("\n");
+let browserVisitor;
+function visitorId() {
+  if (!browserVisitor) {
+    try {
+      browserVisitor = localStorage.getItem("amove.visitor") || crypto.randomUUID();
+      localStorage.setItem("amove.visitor", browserVisitor);
+    } catch {
+      browserVisitor ??= crypto.randomUUID();
+    }
+  }
+  return browserVisitor;
 }
 
 function renderProduct() {
@@ -366,68 +366,57 @@ function renderProduct() {
     return;
   }
 
-  const views = [
-    { label: "Frente", description: "vista de frente", suffix: "" },
-    { label: "Lateral", description: "vista lateral", suffix: "-lateral" },
-    { label: "Detalhe", description: "detalhe da peça", suffix: "-detalhe" }
-  ];
   document.title = `${product.name} | AMOVE`;
   document.querySelector('meta[name="description"]').content = product.description;
   detail.innerHTML = `
     <nav class="breadcrumbs" aria-label="Caminho do produto">
       <a href="./#colecao">Coleção</a><span aria-hidden="true">/</span>
-      <a href="${collectionUrl(product.category)}">${product.category}</a><span aria-hidden="true">/</span>
-      <span aria-current="page">${product.name}</span>
+      <a href="${collectionUrl(product.category)}">${escape(product.category)}</a><span aria-hidden="true">/</span>
+      <span aria-current="page">${escape(product.name)}</span>
     </nav>
     <div class="product-layout">
-      <section class="gallery" aria-label="Fotos de ${product.name}">
-        <img class="gallery-main" id="gallery-main" src="${photo(product)}"
-          alt="${product.name} na cor ${product.color}, ${views[0].description}">
-        <div class="gallery-thumbnails" role="group" aria-label="Escolher foto">
-          ${views.map((view, index) => `<button class="thumbnail" data-view="${index}" aria-pressed="${index === 0}">
-            <img src="${photo(product, view.suffix)}" alt="" width="84" height="84">
-            <span>${view.label}</span>
-          </button>`).join("")}
-        </div>
+      <section class="gallery" aria-label="Fotos de ${escape(product.name)}">
+        <img class="gallery-main" id="gallery-main" src="${photo(product)}" alt="${escape(product.name)}">
+        <div class="gallery-thumbnails" role="group" aria-label="Escolher foto"></div>
       </section>
       <section class="product-summary" aria-labelledby="product-name">
         <p class="eyebrow"><span></span> COLEÇÃO ESSÊNCIA</p>
         <div class="product-heading">
-          <h1 id="product-name">${product.name}</h1>
+          <h1 id="product-name">${escape(product.name)}</h1>
           ${favoriteButton(product)}
         </div>
-        <p class="detail-price">${money(product.price)}</p>
-        <form class="purchase-form" action="${whatsapp}" method="get" target="_blank" rel="noopener noreferrer">
+        <p class="detail-price">${priceLabel(product)}</p>
+        ${available(product) ? "" : '<p class="stock-status">Peça esgotada</p>'}
+        <form class="purchase-form" action="/api/pedidos" method="post">
           <fieldset class="product-choice">
             <legend>Cor</legend>
             <div class="choice-options">
-              <label class="color-choice">
-                <input class="sr-only" type="radio" name="color" value="${product.color}" required>
-                <span class="swatch" style="background:${product.swatch}" aria-hidden="true"></span>
-                ${product.color}
-              </label>
+              ${colorsOf(product).map(item => `<label class="color-choice">
+                <input class="sr-only" type="radio" name="color" value="${escape(item.color)}" required
+                  ${product.variants.some(variant => variant.color === item.color && variant.available) ? "" : "disabled"}>
+                <span class="swatch" style="background:${item.swatch ?? product.swatch}" aria-hidden="true"></span>
+                ${escape(item.color)}
+              </label>`).join("")}
             </div>
           </fieldset>
           <fieldset class="product-choice">
             <legend>Tamanho</legend>
-            <div class="choice-options">${product.sizes.map(size =>
-              `<label><input class="sr-only" type="radio" name="size" value="${size}" required>${size}</label>`
-            ).join("")}</div>
+            <div class="choice-options size-options"></div>
           </fieldset>
           <label class="quantity-field">
             Quantidade
-            <input name="quantity" type="number" min="1" max="${Number.MAX_SAFE_INTEGER}" step="1" value="1" required>
+            <input name="quantity" type="number" min="1" max="99999" step="1" value="1" required>
           </label>
-          <button class="button button-cart" type="button" data-add-cart>
+          <button class="button button-cart" type="button" data-add-cart ${available(product) ? "" : "disabled"}>
             ${icon("bag")} Adicionar ao carrinho
           </button>
           ${paymentPicker("product")}
-          <button class="button button-dark whatsapp-purchase" type="submit">${icon("whatsapp")} Comprar pelo WhatsApp</button>
+          <button class="button button-dark whatsapp-purchase" type="submit" ${available(product) ? "" : "disabled"}>${icon("whatsapp")} Comprar pelo WhatsApp</button>
         </form>
         <div class="product-description">
           <h2>Sobre a peça</h2>
-          <p>${product.description}</p>
-          <p class="product-note">Imagens e preço ilustrativos.</p>
+          <p>${escape(product.description)}</p>
+          ${product.demo ? '<p class="product-note">Imagens e preço ilustrativos.</p>' : ""}
         </div>
       </section>
     </div>`;
@@ -457,14 +446,40 @@ function renderProduct() {
     openPanel("cart", addButton);
   });
   const mainImage = detail.querySelector("#gallery-main");
-  const thumbnails = detail.querySelectorAll("[data-view]");
-  detail.querySelector(".gallery-thumbnails").addEventListener("click", event => {
+  const thumbnails = detail.querySelector(".gallery-thumbnails");
+  const sizeOptions = form.querySelector(".size-options");
+  let views = [];
+  function showPhoto(index) {
+    const view = views[index];
+    if (!view) return;
+    mainImage.src = view.url;
+    mainImage.alt = [product.name, view.label].filter(Boolean).join(", ");
+    thumbnails.querySelectorAll("[data-view]").forEach(button =>
+      button.setAttribute("aria-pressed", String(Number(button.dataset.view) === index))
+    );
+  }
+  function showChoices(color, selectedSize) {
+    const variants = color ? product.variants.filter(item => item.color === color) : product.variants;
+    sizeOptions.innerHTML = [...new Set(variants.map(item => item.size))].map(size => {
+      const enabled = variants.some(item => item.size === size && item.available);
+      return `<label><input class="sr-only" type="radio" name="size" value="${escape(size)}" required
+        ${enabled ? (size === selectedSize ? "checked" : "") : 'disabled'}>${escape(size)}${enabled ? "" : '<span class="sr-only">, esgotado</span>'}</label>`;
+    }).join("");
+    views = product.images.filter(image => !color || !image.color || image.color === color);
+    if (!views.length) views = product.images;
+    thumbnails.innerHTML = views.map((view, index) => `<button class="thumbnail" data-view="${index}" aria-pressed="${index === 0}">
+      <img src="${view.url}" alt="" width="84" height="84">
+      <span>${escape(view.label || `Foto ${index + 1}`)}</span>
+    </button>`).join("");
+    showPhoto(0);
+  }
+  showChoices("");
+  form.addEventListener("change", event => {
+    if (event.target.name === "color") showChoices(event.target.value, form.querySelector('input[name="size"]:checked')?.value);
+  });
+  thumbnails.addEventListener("click", event => {
     const selected = event.target.closest("[data-view]");
-    if (!selected) return;
-    const view = views[Number(selected.dataset.view)];
-    mainImage.src = photo(product, view.suffix);
-    mainImage.alt = `${product.name} na cor ${product.color}, ${view.description}`;
-    thumbnails.forEach(button => button.setAttribute("aria-pressed", String(button === selected)));
+    if (selected) showPhoto(Number(selected.dataset.view));
   });
 }
 
@@ -507,8 +522,8 @@ document.addEventListener("click", event => {
       button.setAttribute("aria-label", favoriteLabel(product, pressed));
     });
     document.querySelector("#announcement").textContent = pressed
-      ? `${product.name} foi adicionado aos favoritos.`
-      : `${product.name} foi removido dos favoritos.`;
+      ? `${escape(product.name)} foi adicionado aos favoritos.`
+      : `${escape(product.name)} foi removido dos favoritos.`;
     if (panel === "favorites") openPanel("favorites");
   }
 });
@@ -547,6 +562,40 @@ window.addEventListener("pageshow", event => {
   if (event.persisted) refreshCart();
 });
 
-updateCartCount();
-if (catalog) renderCatalog();
-if (detail) renderProduct();
+async function loadStore() {
+  const reply = await fetch("/api/catalogo");
+  if (!reply.ok) throw new Error("Não foi possível carregar o catálogo.");
+  const data = await reply.json();
+  settings = data.settings;
+  products = data.products;
+  products.forEach(product => byId.set(product.id, product));
+  categories = ["Todos", ...new Set(products.map(product => product.category))];
+  category = categories.includes(params.get("categoria")) ? params.get("categoria") : "Todos";
+  favorites = readFavorites();
+  refreshCart();
+  document.querySelector(".main-nav").innerHTML = categories.map(label =>
+    `<a href="${collectionUrl(label)}" data-category="${escape(label)}">${label === "Todos" ? "Lançamentos" : escape(label)}</a>`
+  ).join("");
+  document.querySelector(".footer-socials a:first-child").href = `https://wa.me/${settings.whatsapp}`;
+  document.querySelector(".footer-socials a:last-child").href = `https://www.instagram.com/${settings.instagram}/`;
+  if (catalog) {
+    document.querySelector("#hero-title").replaceChildren(...settings.headline.split("\n").flatMap((line, index) => {
+      if (!index) return [document.createTextNode(line)];
+      const italic = document.createElement("em");
+      italic.textContent = line;
+      return [document.createElement("br"), italic];
+    }));
+    document.querySelector(".hero-copy > p:not(.eyebrow)").textContent = settings.intro;
+    document.querySelector(".hero-image").src = settings.banner;
+    document.querySelector(".brand-inner p").textContent = settings.about;
+    document.querySelector(".catalog-note").hidden = !products.some(product => product.demo);
+    document.querySelector(".filters").innerHTML = categories.map(label =>
+      `<button class="filter" type="button" data-category="${escape(label)}" aria-pressed="false">${escape(label === "Todos" ? "Ver tudo" : label)}</button>`
+    ).join("");
+    renderCatalog();
+  }
+  if (detail) renderProduct();
+}
+loadStore().catch(() => {
+  (catalog ?? detail).textContent = "Catálogo temporariamente indisponível. Recarregue a página.";
+});

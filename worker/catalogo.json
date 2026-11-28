@@ -1,0 +1,208 @@
+[
+  {
+    "id": "legging-cacau",
+    "name": "Legging Essencial",
+    "category": "Leggings",
+    "color": "Cacau",
+    "swatch": "#593b2c",
+    "price": 16990,
+    "description": "Legging de cintura alta em marrom cacau. Combine com um top do mesmo tom para um look monocromático.",
+    "active": true,
+    "demo": true,
+    "sale": null,
+    "version": 0,
+    "variants": [
+      {
+        "color": "Cacau",
+        "size": "PP",
+        "stock": 20
+      },
+      {
+        "color": "Cacau",
+        "size": "P",
+        "stock": 20
+      },
+      {
+        "color": "Cacau",
+        "size": "M",
+        "stock": 20
+      },
+      {
+        "color": "Cacau",
+        "size": "G",
+        "stock": 20
+      },
+      {
+        "color": "Cacau",
+        "size": "GG",
+        "stock": 20
+      }
+    ],
+    "images": [
+      {
+        "url": "/assets/legging-cacau.webp",
+        "label": "Frente"
+      },
+      {
+        "url": "/assets/legging-cacau-lateral.webp",
+        "label": "Lateral"
+      },
+      {
+        "url": "/assets/legging-cacau-detalhe.webp",
+        "label": "Detalhe"
+      }
+    ]
+  },
+  {
+    "id": "top-areia",
+    "name": "Top Aura",
+    "category": "Tops",
+    "color": "Areia",
+    "swatch": "#ceb398",
+    "price": 9990,
+    "description": "Top esportivo com decote quadrado e alças largas em tom areia.",
+    "active": true,
+    "demo": true,
+    "sale": null,
+    "version": 0,
+    "variants": [
+      {
+        "color": "Areia",
+        "size": "PP",
+        "stock": 20
+      },
+      {
+        "color": "Areia",
+        "size": "P",
+        "stock": 20
+      },
+      {
+        "color": "Areia",
+        "size": "M",
+        "stock": 20
+      },
+      {
+        "color": "Areia",
+        "size": "G",
+        "stock": 20
+      }
+    ],
+    "images": [
+      {
+        "url": "/assets/top-areia.webp",
+        "label": "Frente"
+      },
+      {
+        "url": "/assets/top-areia-lateral.webp",
+        "label": "Lateral"
+      },
+      {
+        "url": "/assets/top-areia-detalhe.webp",
+        "label": "Detalhe"
+      }
+    ]
+  },
+  {
+    "id": "short-oliva",
+    "name": "Short Movimento",
+    "category": "Shorts",
+    "color": "Oliva",
+    "swatch": "#51533a",
+    "price": 11990,
+    "description": "Short ciclista de cintura alta em verde-oliva. Use com um top esportivo ou uma camiseta ampla.",
+    "active": true,
+    "demo": true,
+    "sale": null,
+    "version": 0,
+    "variants": [
+      {
+        "color": "Oliva",
+        "size": "P",
+        "stock": 20
+      },
+      {
+        "color": "Oliva",
+        "size": "M",
+        "stock": 20
+      },
+      {
+        "color": "Oliva",
+        "size": "G",
+        "stock": 20
+      },
+      {
+        "color": "Oliva",
+        "size": "GG",
+        "stock": 20
+      }
+    ],
+    "images": [
+      {
+        "url": "/assets/short-oliva.webp",
+        "label": "Frente"
+      },
+      {
+        "url": "/assets/short-oliva-lateral.webp",
+        "label": "Lateral"
+      },
+      {
+        "url": "/assets/short-oliva-detalhe.webp",
+        "label": "Detalhe"
+      }
+    ]
+  },
+  {
+    "id": "conjunto-preto",
+    "name": "Conjunto Studio",
+    "category": "Conjuntos",
+    "color": "Preto",
+    "swatch": "#292626",
+    "price": 23990,
+    "description": "Conjunto preto com top de decote redondo e legging de cintura alta.",
+    "active": true,
+    "demo": true,
+    "sale": null,
+    "version": 0,
+    "variants": [
+      {
+        "color": "Preto",
+        "size": "PP",
+        "stock": 20
+      },
+      {
+        "color": "Preto",
+        "size": "P",
+        "stock": 20
+      },
+      {
+        "color": "Preto",
+        "size": "M",
+        "stock": 20
+      },
+      {
+        "color": "Preto",
+        "size": "G",
+        "stock": 20
+      },
+      {
+        "color": "Preto",
+        "size": "GG",
+        "stock": 20
+      }
+    ],
+    "images": [
+      {
+        "url": "/assets/conjunto-preto.webp",
+        "label": "Frente"
+      },
+      {
+        "url": "/assets/conjunto-preto-lateral.webp",
+        "label": "Lateral"
+      },
+      {
+        "url": "/assets/conjunto-preto-detalhe.webp",
+        "label": "Detalhe"
+      }
+    ]
+  }
+]

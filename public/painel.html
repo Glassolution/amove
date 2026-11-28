@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel | AMOVE</title>
+  <link rel="icon" href="/assets/simbolo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/painel.css">
+  <script src="/painel.js" defer></script>
+</head>
+<body>
+  <header class="admin-header">
+    <div class="admin-shell masthead">
+      <a class="admin-logo" href="/painel"><img src="/assets/simbolo.svg" alt="" width="20" height="20"> AMOVE</a>
+      <nav aria-label="Administração">
+        <a href="/painel" data-view="catalog">Peças</a>
+        <a href="/painel/pedidos" data-view="orders">Pedidos</a>
+        <a href="/painel/loja" data-view="store">Loja</a>
+      </nav>
+      <div class="admin-actions"><a href="/" target="_blank" rel="noopener">Ver loja</a><button type="button" id="sign-out">Sair</button></div>
+    </div>
+  </header>
+  <main class="admin-shell" id="admin-main" tabindex="-1"></main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <header class="editor-header"><h2 id="editor-title">Editar peça</h2><button id="close-editor" class="quiet" type="button">Fechar</button></header>
+    <form id="product-editor">
+      <div class="editor-grid">
+        <label>Nome<input name="name" maxlength="90" required></label>
+        <label>Categoria<input name="category" maxlength="32" list="category-options" required><datalist id="category-options"></datalist></label>
+        <label>Preço em reais<input name="price" placeholder="169,90" inputmode="decimal" required></label>
+        <label>Preço promocional em reais<input name="sale" placeholder="Opcional" inputmode="decimal"></label>
+      </div>
+      <label class="full">Descrição<textarea name="description" maxlength="2400" rows="3" required></textarea></label>
+      <section class="editor-section" aria-labelledby="photos-title">
+        <div class="section-heading"><h3 id="photos-title">Fotos</h3><label class="button soft upload-button">Adicionar fotos<input type="file" id="product-uploads" accept="image/jpeg,image/png,image/webp,image/avif" multiple></label></div>
+        <div id="photos"></div>
+      </section>
+      <section class="editor-section" aria-labelledby="variants-title">
+        <div class="section-heading"><h3 id="variants-title">Cores, tamanhos e estoque</h3><button class="button soft" id="add-variant" type="button">Nova combinação</button></div>
+        <p class="secondary">Use estoque zero para indicar um tamanho esgotado.</p>
+        <div id="variants"></div>
+      </section>
+      <div class="editor-footer">
+        <label class="check"><input name="active" type="checkbox"> Publicar na vitrine</label>
+        <button class="button" type="submit">Salvar peça</button>
+      </div>
+      <p id="editor-status" class="message" role="status"></p>
+    </form>
+  </dialog>
+</body>
+</html>

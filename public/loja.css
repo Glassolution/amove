@@ -226,3 +226,8 @@ h1, h2, h3, p { margin: 0; }
   .product-summary { max-width: none; padding-top: 3px; }
   .breadcrumbs { margin-bottom: 15px; }
 }
+.choice-options label:has(input:disabled) { opacity: .52; cursor: default; text-decoration: line-through; }
+.stock-status { color: var(--muted); margin-top: 9px; }
+.price del, .detail-price del, .result-details del { color: var(--muted); font-weight: 400; margin-right: 4px; }
+.order-status:not(:empty) { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.button:disabled { opacity: .5; cursor: default; }
