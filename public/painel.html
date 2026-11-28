@@ -9,43 +9,67 @@
   <script src="/painel.js" defer></script>
 </head>
 <body>
-  <header class="admin-header">
-    <div class="admin-shell masthead">
-      <a class="admin-logo" href="/painel"><img src="/assets/simbolo.svg" alt="" width="20" height="20"> AMOVE</a>
-      <nav aria-label="Administração">
-        <a href="/painel" data-view="catalog">Peças</a>
-        <a href="/painel/pedidos" data-view="orders">Pedidos</a>
-        <a href="/painel/loja" data-view="store">Loja</a>
-      </nav>
-      <div class="admin-actions"><a href="/" target="_blank" rel="noopener">Ver loja</a><button type="button" id="sign-out">Sair</button></div>
-    </div>
-  </header>
+  <a class="skip-link" href="#admin-main">Pular para o conteúdo</a>
+  <aside class="admin-sidebar">
+    <a class="admin-logo" href="/painel"><img src="/assets/simbolo.svg" alt="" width="22" height="22"> AMOVE</a>
+    <nav class="admin-nav" aria-label="Administração">
+      <a href="/painel" data-view="catalog">Peças</a>
+      <a href="/painel/pedidos" data-view="orders">Pedidos</a>
+      <a href="/painel/loja" data-view="store">Loja</a>
+    </nav>
+    <div class="admin-actions"><a href="/" target="_blank" rel="noopener">Ver loja</a><button type="button" id="sign-out">Sair</button></div>
+  </aside>
   <main class="admin-shell" id="admin-main" tabindex="-1"></main>
-  <dialog id="editor" aria-labelledby="editor-title">
-    <header class="editor-header"><h2 id="editor-title">Editar peça</h2><button id="close-editor" class="quiet" type="button">Fechar</button></header>
+  <template id="product-template">
     <form id="product-editor">
-      <div class="editor-grid">
-        <label>Nome<input name="name" maxlength="90" required></label>
-        <label>Categoria<input name="category" maxlength="32" list="category-options" required><datalist id="category-options"></datalist></label>
-        <label>Preço em reais<input name="price" placeholder="169,90" inputmode="decimal" required></label>
-        <label>Preço promocional em reais<input name="sale" placeholder="Opcional" inputmode="decimal"></label>
-      </div>
-      <label class="full">Descrição<textarea name="description" maxlength="2400" rows="3" required></textarea></label>
-      <section class="editor-section" aria-labelledby="photos-title">
-        <div class="section-heading"><h3 id="photos-title">Fotos</h3><label class="button soft upload-button">Adicionar fotos<input type="file" id="product-uploads" accept="image/jpeg,image/png,image/webp,image/avif" multiple></label></div>
-        <div id="photos"></div>
+      <section class="card editor-section" aria-labelledby="details-title">
+        <h2 id="details-title">Dados da peça</h2>
+        <div class="editor-grid">
+          <label>Nome<input name="name" maxlength="90" required></label>
+          <label>Categoria<input name="category" maxlength="32" list="category-options" required><datalist id="category-options"></datalist></label>
+          <label class="span-grid">Descrição<textarea name="description" maxlength="2400" rows="3" required></textarea></label>
+          <label>Preço normal em reais<input name="price" placeholder="169,90" inputmode="decimal" required></label>
+          <label>Preço promocional em reais<input name="sale" placeholder="Opcional" inputmode="decimal"></label>
+        </div>
       </section>
-      <section class="editor-section" aria-labelledby="variants-title">
-        <div class="section-heading"><h3 id="variants-title">Cores, tamanhos e estoque</h3><button class="button soft" id="add-variant" type="button">Nova combinação</button></div>
-        <p class="secondary">Use estoque zero para indicar um tamanho esgotado.</p>
+      <section class="card editor-section" aria-labelledby="photos-title">
+        <div class="section-heading">
+          <div><h2 id="photos-title">Fotos</h2><p class="secondary">Escolha a capa e, se quiser, associe fotos a uma cor.</p></div>
+          <label class="button soft upload-button">Adicionar fotos<input type="file" id="product-uploads" accept="image/jpeg,image/png,image/webp,image/avif" multiple></label>
+        </div>
+        <div id="photos"></div>
+        <datalist id="photo-colors"></datalist>
+      </section>
+      <section class="card editor-section" aria-labelledby="variants-title">
+        <h2 id="variants-title">Cores, tamanhos e estoque</h2>
+        <p class="secondary section-note">Adicione as cores e os tamanhos. Na grade, informe quantas unidades você tem de cada combinação. Use <strong>0</strong> quando esgotar.</p>
+        <div class="inventory-setup">
+          <div>
+            <h3>Cores</h3>
+            <div class="add-color">
+              <label>Nome da cor<input id="new-color" placeholder="Ex. Cacau" maxlength="35"></label>
+              <label>Tom<input id="new-swatch" type="color" value="#806352"></label>
+              <button class="button soft" id="add-color" type="button">Adicionar cor</button>
+            </div>
+          </div>
+          <div>
+            <h3>Tamanhos</h3>
+            <div class="size-chips" id="size-chips" aria-label="Selecionar tamanhos"></div>
+            <div class="add-size">
+              <label>Outro tamanho<input id="new-size" placeholder="Ex. U ou 42" maxlength="16"></label>
+              <button class="button soft" id="add-size" type="button">Adicionar tamanho</button>
+            </div>
+          </div>
+        </div>
+        <p id="inventory-status" class="message" role="status" hidden></p>
         <div id="variants"></div>
       </section>
-      <div class="editor-footer">
-        <label class="check"><input name="active" type="checkbox"> Publicar na vitrine</label>
-        <button class="button" type="submit">Salvar peça</button>
+      <div class="editor-footer card">
+        <div><label class="check"><input name="active" type="checkbox"> Publicar na vitrine</label><p class="secondary">Salve com a opção desmarcada para manter a peça oculta.</p></div>
+        <div class="footer-actions"><a class="button soft" href="/painel">Voltar</a><button class="button" type="submit">Salvar peça</button></div>
+        <p id="editor-status" class="message" role="status" hidden></p>
       </div>
-      <p id="editor-status" class="message" role="status"></p>
     </form>
-  </dialog>
+  </template>
 </body>
 </html>

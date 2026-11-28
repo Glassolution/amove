@@ -1,28 +1,29 @@
 "use strict";
 
 const main = document.querySelector("#admin-main");
-const dialog = document.querySelector("#editor");
-const editor = document.querySelector("#product-editor");
-const photos = document.querySelector("#photos");
-const variants = document.querySelector("#variants");
-const editorStatus = document.querySelector("#editor-status");
 const states = { encaminhado: "Encaminhado", confirmado: "Venda confirmada", cancelado: "Cancelado" };
 const formatter = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const dates = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
+const dates = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Belem" });
+const shortDate = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "UTC" });
 const money = cents => formatter.format(cents / 100);
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[char]);
-let catalog = [];
-let editing;
-let uploads = false;
-let storeBanner = "";
-let orderPage = 0;
-let orderFilter = "";
-let restoring;
+const editorPath = location.pathname.match(/^\/painel\/pecas\/([a-z0-9-]+)\/editar$/);
+const newPiece = location.pathname === "/painel/pecas/nova";
+const currentView = location.pathname.endsWith("/pedidos") ? "orders" : location.pathname.endsWith("/loja") ? "store" : "catalog";
+const catalogUrl = "/painel";
+const editUrl = id => `/painel/pecas/${id}/editar`;
+let dirty = false;
+
+document.querySelector(`[data-view="${currentView}"]`).setAttribute("aria-current", "page");
+window.addEventListener("beforeunload", event => {
+  if (dirty) event.preventDefault();
+});
 
 function setStatus(target, text, error = false) {
   target.textContent = text;
+  target.hidden = !text;
   target.toggleAttribute("data-error", error);
 }
 
@@ -39,9 +40,9 @@ async function api(path, options = {}) {
   return result;
 }
 
-const currentView = location.pathname.endsWith("/pedidos") ? "orders" : location.pathname.endsWith("/loja") ? "store" : "catalog";
-document.querySelector(`[data-view="${currentView}"]`).setAttribute("aria-current", "page");
 document.querySelector("#sign-out").addEventListener("click", async () => {
+  if (dirty && !window.confirm("Sair sem salvar as alterações?")) return;
+  dirty = false;
   try { await api("sair", { method: "POST" }); } finally { location.replace("/"); }
 });
 
@@ -58,48 +59,66 @@ function cents(value, optional = false) {
 function pieceCard(piece) {
   const stock = piece.variants.reduce((total, variant) => total + variant.stock, 0);
   const name = escape(piece.name);
-  const text = piece.active ? (stock ? "Publicada" : "Publicada · esgotada") : "Oculta";
+  const state = piece.active ? (stock ? "Publicada" : "Esgotada") : "Oculta";
+  const tone = piece.active ? (stock ? "" : "warn") : "muted";
   return `<article class="piece">
     ${piece.images[0] ? `<img src="${escape(piece.images[0].url)}" alt="">` : '<div class="piece-placeholder"></div>'}
-    <div><h2>${name}</h2><p class="secondary">${escape(piece.category)} · ${money(piece.sale ?? piece.price)} · ${stock} em estoque · ${text}${piece.demo ? " · exemplo" : ""}</p></div>
+    <div>
+      <h2><a href="${editUrl(piece.id)}">${name}</a></h2>
+      <div class="piece-details">
+        <span class="secondary">${escape(piece.category)} · ${money(piece.sale ?? piece.price)} · ${stock} em estoque</span>
+        <span class="badge ${tone}">${state}</span>
+        ${piece.sale !== null ? '<span class="badge">Promoção</span>' : ""}
+        ${piece.demo ? '<span class="badge muted">Exemplo</span>' : ""}
+      </div>
+    </div>
     <div class="row-actions">
-      <button class="button soft" data-edit="${piece.id}" aria-label="Editar ${name}" type="button">Editar</button>
+      <a class="button soft" href="${editUrl(piece.id)}" aria-label="Editar ${name}">Editar</a>
       <button class="quiet" data-toggle="${piece.id}" aria-label="${piece.active ? "Ocultar" : "Publicar"} ${name}" type="button">${piece.active ? "Ocultar" : "Publicar"}</button>
     </div>
   </article>`;
 }
 
 async function showCatalog() {
-  main.innerHTML = `<header class="page-heading"><div><h1>Peças</h1><p class="secondary">Gerencie catálogo, preços e disponibilidade.</p></div><button class="button" type="button" id="new-piece">Nova peça</button></header>
-    <div class="toolbar"><input id="piece-search" aria-label="Buscar peças" type="search" placeholder="Buscar por nome ou categoria">
-    <select id="piece-filter" aria-label="Filtrar peças"><option value="">Todas</option><option value="active">Publicadas</option><option value="hidden">Ocultas</option><option value="sold">Esgotadas</option><option value="sale">Em promoção</option></select></div>
-    <p id="catalog-message" class="message" role="status"></p><div id="pieces" class="list"></div>`;
+  let catalog = await api("catalogo");
+  main.innerHTML = `<header class="page-heading"><div><h1>Peças</h1><p class="secondary">Gerencie catálogo, preços e disponibilidade.</p></div><a class="button" href="/painel/pecas/nova">Nova peça</a></header>
+    <section class="card" aria-label="Catálogo">
+      <div class="toolbar">
+        <label class="search-field">Buscar peças<input id="piece-search" type="search" placeholder="Nome ou categoria"></label>
+        <label>Status<select id="piece-filter"><option value="">Todas</option><option value="active">Publicadas</option><option value="hidden">Ocultas</option><option value="sold">Esgotadas</option><option value="sale">Em promoção</option></select></label>
+        <label>Categoria<select id="piece-category"><option value="">Todas</option>
+          ${[...new Set(catalog.map(piece => piece.category))].sort().map(name => `<option>${escape(name)}</option>`).join("")}
+        </select></label>
+      </div>
+      <p id="catalog-message" class="message" role="status" hidden></p>
+      <div id="pieces" class="list"></div>
+    </section>`;
   const list = main.querySelector("#pieces");
   const search = main.querySelector("#piece-search");
   const filter = main.querySelector("#piece-filter");
+  const category = main.querySelector("#piece-category");
   function paint() {
     const term = search.value.toLocaleLowerCase("pt-BR").trim();
     const mode = filter.value;
     const filtered = catalog.filter(piece => {
       if (!`${piece.name} ${piece.category}`.toLocaleLowerCase("pt-BR").includes(term)) return false;
+      if (category.value && category.value !== piece.category) return false;
       if (mode === "active") return piece.active;
       if (mode === "hidden") return !piece.active;
       if (mode === "sold") return piece.variants.every(variant => variant.stock === 0);
       if (mode === "sale") return piece.sale !== null;
       return true;
     });
-    list.innerHTML = filtered.length ? filtered.map(pieceCard).join("") : '<p class="empty">Nenhuma peça encontrada.</p>';
+    list.innerHTML = filtered.length ? filtered.map(pieceCard).join("") : '<p class="empty">Nenhuma peça encontrada com esses filtros.</p>';
   }
-  restoring = paint;
   search.addEventListener("input", paint);
   filter.addEventListener("change", paint);
-  main.querySelector("#new-piece").addEventListener("click", () => openEditor());
+  category.addEventListener("change", paint);
   list.addEventListener("click", async event => {
-    const button = event.target.closest("button");
+    const button = event.target.closest("[data-toggle]");
     if (!button) return;
-    const piece = catalog.find(item => item.id === (button.dataset.edit ?? button.dataset.toggle));
+    const piece = catalog.find(item => item.id === button.dataset.toggle);
     if (!piece) return;
-    if (button.dataset.edit) { openEditor(piece); return; }
     button.disabled = true;
     const message = main.querySelector("#catalog-message");
     try {
@@ -113,234 +132,466 @@ async function showCatalog() {
       button.disabled = false;
     }
   });
-  catalog = await api("catalogo");
   paint();
+  if (new URLSearchParams(location.search).get("salva") === "1") {
+    setStatus(main.querySelector("#catalog-message"), "Peça salva.");
+    history.replaceState(null, "", catalogUrl);
+  }
 }
 
 function photoRow(photo) {
   return `<div class="photo-row" data-url="${escape(photo.url)}">
-    <img src="${escape(photo.url)}" alt="Foto da peça">
+    <div class="photo-preview"><img src="${escape(photo.url)}" alt="Foto da peça"><span class="badge" data-cover-badge hidden>Capa</span></div>
     <label>Legenda<input class="photo-label" value="${escape(photo.label)}" maxlength="55"></label>
-    <label>Cor da foto<input class="photo-color" value="${escape(photo.color)}" placeholder="Todas" maxlength="35"></label>
-    <div><button class="quiet" type="button" data-cover>Usar como capa</button>
-    <button class="quiet" type="button" data-remove-row>Remover</button></div>
+    <label>Cor da foto<input class="photo-color" value="${escape(photo.color)}" placeholder="Todas" list="photo-colors" maxlength="35"></label>
+    <div class="row-photo-actions"><button class="quiet" type="button" data-cover>Usar como capa</button>
+    <button class="quiet" type="button" data-remove-photo>Remover</button></div>
   </div>`;
-}
-function variantRow(item) {
-  return `<div class="variant-row">
-    <label>Cor<input class="variant-color" value="${escape(item.color)}" placeholder="Cacau" maxlength="35" required></label>
-    <label>Tom<input class="variant-swatch" type="color" value="${escape(item.swatch ?? "#806352")}" aria-label="Cor da amostra"></label>
-    <label>Tamanho<input class="variant-size" value="${escape(item.size)}" placeholder="M" maxlength="16" required></label>
-    <label>Estoque<input class="variant-stock" type="number" min="0" max="99999" value="${item.stock}" required></label>
-    <button class="quiet" type="button" data-remove-row>Remover</button>
-  </div>`;
-}
-function openEditor(piece) {
-  editing = piece ?? { id: crypto.randomUUID(), version: 0, name: "", category: "", price: null,
-    sale: null, description: "", active: false, images: [], variants: [] };
-  document.querySelector("#editor-title").textContent = piece ? "Editar peça" : "Nova peça";
-  editor.reset();
-  const fields = editor.elements;
-  fields.name.value = editing.name;
-  fields.category.value = editing.category;
-  fields.description.value = editing.description;
-  fields.price.value = editing.price === null ? "" : (editing.price / 100).toFixed(2).replace(".", ",");
-  fields.sale.value = editing.sale === null ? "" : (editing.sale / 100).toFixed(2).replace(".", ",");
-  fields.active.checked = editing.active;
-  photos.innerHTML = editing.images.map(photoRow).join("");
-  variants.innerHTML = editing.variants.map(item => variantRow({ ...item, swatch: item.swatch ?? editing.swatch })).join("");
-  editor.querySelector("datalist").innerHTML = [...new Set(catalog.map(item => item.category))]
-    .map(category => `<option value="${escape(category)}"></option>`).join("");
-  setStatus(editorStatus, "");
-  dialog.showModal();
 }
 
-document.querySelector("#close-editor").addEventListener("click", () => dialog.close());
-document.querySelector("#add-variant").addEventListener("click", () => {
-  variants.insertAdjacentHTML("beforeend", variantRow({ color: "", size: "", stock: 0 }));
-  variants.lastElementChild.querySelector("input").focus();
-});
-editor.addEventListener("click", event => {
-  const trigger = event.target.closest("button");
-  if (trigger?.hasAttribute("data-remove-row")) trigger.closest(".photo-row, .variant-row").remove();
-  if (trigger?.hasAttribute("data-cover")) {
-    photos.prepend(trigger.closest(".photo-row"));
-    setStatus(editorStatus, "Capa atualizada. Salve para aplicar.");
-  }
-});
 async function upload(file) {
   const body = new FormData();
   body.set("image", file);
   return api("fotos", { method: "POST", body });
 }
-document.querySelector("#product-uploads").addEventListener("change", async event => {
-  if (uploads) return;
-  const input = event.target;
-  const files = [...input.files];
-  input.value = "";
-  if (!files.length) return;
-  if (photos.children.length + files.length > 8) {
-    setStatus(editorStatus, "Cada peça pode ter até 8 fotos.", true);
-    return;
+
+function prepareInventory(editor, piece) {
+  const presets = ["PP", "P", "M", "G", "GG", "XG"];
+  const rows = new Map();
+  const sizes = new Set();
+  for (const variant of piece.variants) {
+    sizes.add(variant.size);
+    if (!rows.has(variant.color)) rows.set(variant.color, {
+      name: variant.color, swatch: variant.swatch ?? piece.swatch ?? "#806352", stock: new Map()
+    });
+    rows.get(variant.color).stock.set(variant.size, String(variant.stock));
   }
-  uploads = true;
-  const activeEditor = editing;
-  const save = editor.querySelector('button[type="submit"]');
-  save.disabled = true;
-  try {
-    for (const [index, file] of files.entries()) {
-      setStatus(editorStatus, `Enviando foto ${index + 1} de ${files.length}…`);
-      const photo = await upload(file);
-      if (editing === activeEditor) photos.insertAdjacentHTML("beforeend", photoRow(photo));
+  const colors = [...rows.values()];
+  const chips = editor.querySelector("#size-chips");
+  const table = editor.querySelector("#variants");
+  const photos = editor.querySelector("#photos");
+  const inventoryStatus = editor.querySelector("#inventory-status");
+  const colorInput = editor.querySelector("#new-color");
+  const swatch = editor.querySelector("#new-swatch");
+  const sizeInput = editor.querySelector("#new-size");
+  function updatePhotoColors() {
+    editor.querySelector("#photo-colors").innerHTML = colors.map(row => `<option value="${escape(row.name)}"></option>`).join("");
+  }
+  function render() {
+    const order = [...presets.filter(size => sizes.has(size)), ...[...sizes].filter(size => !presets.includes(size))];
+    const visibleChips = [...new Set([...presets, ...order])];
+    chips.innerHTML = visibleChips.map(size => `<button class="size-chip" type="button" aria-pressed="${sizes.has(size)}" data-size="${escape(size)}">${escape(size)}</button>`).join("");
+    updatePhotoColors();
+    if (!colors.length || !order.length) {
+      const missing = !colors.length && !order.length ? "Adicione uma cor e selecione um tamanho" : !colors.length ? "Adicione uma cor" : "Selecione um tamanho";
+      table.innerHTML = `<p class="empty">${missing} para abrir a grade de estoque.</p>`;
+      return;
     }
-    if (editing === activeEditor) setStatus(editorStatus, "Fotos enviadas. Salve a peça para publicar.");
-  } catch (error) {
-    setStatus(editorStatus, error.message, true);
-  } finally {
-    uploads = false;
-    save.disabled = false;
+    table.innerHTML = `<div class="matrix-wrap" tabindex="0" role="region" aria-label="Grade de estoque">
+      <table class="matrix">
+        <thead><tr><th scope="col">Cor</th>${order.map(size => `<th scope="col">${escape(size)}</th>`).join("")}<th scope="col"><span class="secondary">Ações</span></th></tr></thead>
+        <tbody>${colors.map((row, index) => `<tr data-row="${index}">
+          <th scope="row"><div class="matrix-color">
+            <input type="color" value="${escape(row.swatch)}" class="row-swatch" aria-label="Tom de ${escape(row.name)}">
+            <input value="${escape(row.name)}" class="row-color" maxlength="35" aria-label="Nome da cor ${escape(row.name)}" required>
+          </div></th>
+          ${order.map(size => `<td><input type="number" class="stock-input" min="0" max="99999" step="1" placeholder="0" value="${escape(row.stock.get(size) ?? "")}" data-stock-size="${escape(size)}" aria-label="Estoque de ${escape(row.name)}, tamanho ${escape(size)}"></td>`).join("")}
+          <td><button type="button" class="quiet" data-remove-color aria-label="Remover cor ${escape(row.name)}">Remover</button></td>
+        </tr>`).join("")}</tbody>
+      </table></div>`;
   }
-});
-editor.addEventListener("submit", async event => {
-  event.preventDefault();
-  if (uploads) return;
-  const button = editor.querySelector('button[type="submit"]');
-  button.disabled = true;
+  function toggleSize(size) {
+    if (sizes.has(size)) {
+      if (colors.some(row => Number(row.stock.get(size)) > 0) && !window.confirm(`Remover o tamanho ${size} e suas quantidades desta peça?`)) return;
+      sizes.delete(size);
+      colors.forEach(row => row.stock.delete(size));
+    } else {
+      sizes.add(size);
+      colors.forEach(row => row.stock.set(size, "0"));
+    }
+    dirty = true;
+    setStatus(inventoryStatus, "");
+    render();
+    [...chips.querySelectorAll("button")].find(button => button.dataset.size === size)?.focus();
+  }
+  function addColor() {
+    const name = colorInput.value.trim();
+    if (!name || colors.some(row => row.name.toLowerCase() === name.toLowerCase())) {
+      setStatus(inventoryStatus, name ? "Essa cor já está na grade." : "Digite o nome da cor.", true);
+      colorInput.focus();
+      return;
+    }
+    colors.push({ name, swatch: swatch.value, stock: new Map([...sizes].map(size => [size, "0"])) });
+    colorInput.value = "";
+    dirty = true;
+    setStatus(inventoryStatus, "");
+    render();
+    colorInput.focus();
+  }
+  function addSize() {
+    const size = sizeInput.value.trim().toUpperCase();
+    if (!size || [...sizes].some(value => value.toUpperCase() === size)) {
+      setStatus(inventoryStatus, size ? "Esse tamanho já está selecionado." : "Digite o tamanho que deseja adicionar.", true);
+      sizeInput.focus();
+      return;
+    }
+    sizeInput.value = "";
+    toggleSize(size);
+  }
+  editor.querySelector("#add-color").addEventListener("click", addColor);
+  editor.querySelector("#add-size").addEventListener("click", addSize);
+  for (const [field, action] of [[colorInput, addColor], [sizeInput, addSize]]) {
+    field.addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); action(); }
+    });
+  }
+  chips.addEventListener("click", event => {
+    const chip = event.target.closest("[data-size]");
+    if (chip) toggleSize(chip.dataset.size);
+  });
+  table.addEventListener("input", event => {
+    const row = event.target.closest("[data-row]");
+    if (!row) return;
+    const color = colors[Number(row.dataset.row)];
+    if (event.target.hasAttribute("data-stock-size")) {
+      color.stock.set(event.target.dataset.stockSize, event.target.value);
+    } else if (event.target.classList.contains("row-swatch")) {
+      color.swatch = event.target.value;
+    }
+  });
+  table.addEventListener("change", event => {
+    if (!event.target.classList.contains("row-color")) return;
+    const field = event.target;
+    const row = colors[Number(field.closest("[data-row]").dataset.row)];
+    const name = field.value.trim();
+    if (!name || colors.some(other => other !== row && other.name.toLowerCase() === name.toLowerCase())) {
+      field.setCustomValidity(name ? "Já existe uma cor com esse nome." : "Informe o nome da cor.");
+      field.reportValidity();
+      return;
+    }
+    field.setCustomValidity("");
+    for (const photo of photos.querySelectorAll(".photo-color")) {
+      if (photo.value === row.name) photo.value = name;
+    }
+    row.name = name;
+    field.value = name;
+    field.setAttribute("aria-label", `Nome da cor ${name}`);
+    const tr = field.closest("[data-row]");
+    tr.querySelector(".row-swatch").setAttribute("aria-label", `Tom de ${name}`);
+    tr.querySelector("[data-remove-color]").setAttribute("aria-label", `Remover cor ${name}`);
+    tr.querySelectorAll("[data-stock-size]").forEach(input => input.setAttribute("aria-label", `Estoque de ${name}, tamanho ${input.dataset.stockSize}`));
+    updatePhotoColors();
+  });
+  table.addEventListener("click", event => {
+    const button = event.target.closest("[data-remove-color]");
+    if (!button) return;
+    const index = Number(button.closest("[data-row]").dataset.row);
+    const row = colors[index];
+    if ([...row.stock.values()].some(qty => Number(qty) > 0) && !window.confirm(`Remover a cor ${row.name} e suas quantidades desta peça?`)) return;
+    colors.splice(index, 1);
+    for (const photo of photos.querySelectorAll(".photo-color")) {
+      if (photo.value === row.name) photo.value = "";
+    }
+    dirty = true;
+    render();
+    colorInput.focus();
+  });
+  render();
+  return () => colors.flatMap(row => [...sizes].flatMap(size => {
+    const stock = row.stock.get(size);
+    return stock === undefined || stock === "" ? [] : [{ color: row.name, swatch: row.swatch, size, stock: Number(stock) }];
+  }));
+}
+
+async function showEditor() {
+  const catalog = await api("catalogo");
+  const found = editorPath ? catalog.find(item => item.id === editorPath[1]) : null;
+  if (editorPath && !found) throw new Error("Peça não encontrada. Volte ao catálogo e escolha outra peça.");
+  const piece = found ?? { id: crypto.randomUUID(), version: 0, name: "", category: "", price: null,
+    sale: null, description: "", active: false, images: [], variants: [] };
+  main.innerHTML = `<a class="back" href="${catalogUrl}">Voltar para peças</a>
+    <header class="page-heading"><div><h1>${found ? "Editar peça" : "Nova peça"}</h1><p class="secondary">${found ? escape(piece.name) : "Preencha os dados, adicione as fotos e configure o estoque."}</p></div></header>`;
+  main.append(document.querySelector("#product-template").content.cloneNode(true));
+  const editor = main.querySelector("#product-editor");
   const fields = editor.elements;
-  try {
-    const input = {
-      version: editing.version, name: fields.name.value, category: fields.category.value, description: fields.description.value,
-      price: cents(fields.price.value), sale: cents(fields.sale.value, true), active: fields.active.checked,
-      images: [...photos.children].map(row => ({ url: row.dataset.url, label: row.querySelector(".photo-label").value,
-        color: row.querySelector(".photo-color").value })),
-      variants: [...variants.children].map(row => ({ color: row.querySelector(".variant-color").value,
-        swatch: row.querySelector(".variant-swatch").value, size: row.querySelector(".variant-size").value,
-        stock: row.querySelector(".variant-stock").valueAsNumber }))
-    };
-    const saved = await api(`pecas/${editing.id}`, { method: "PUT", body: input });
-    const existing = catalog.some(item => item.id === saved.id);
-    catalog = existing ? catalog.map(item => item.id === saved.id ? saved : item) : [saved, ...catalog];
-    restoring();
-    dialog.close();
-    setStatus(main.querySelector("#catalog-message"), "Peça salva.");
-  } catch (error) {
-    setStatus(editorStatus, error.message, true);
-  } finally {
-    button.disabled = false;
-  }
-});
-
-function orderCard(order) {
-  return `<details class="order" data-order="${order.id}">
-    <summary><span class="order-summary"><strong>#${order.id.slice(0, 8).toUpperCase()}</strong> · ${dates.format(new Date(order.createdAt))}
-      · ${escape(states[order.status])} · ${money(order.total)}</span></summary>
-    <div class="order-inner">
-      <p>${escape(order.payment)} · ${order.installments}x</p>
-      <ul class="order-items">${order.items.map(item => `<li>${item.qty} × <a href="/produto?item=${escape(item.id)}" target="_blank" rel="noopener">${escape(item.name)}</a> · ${escape(item.color)} · ${escape(item.size)}</li>`).join("")}</ul>
-      <label>Status<select data-order-status>${Object.entries(states).map(([key, label]) =>
-        `<option value="${key}" ${key === order.status ? "selected" : ""}>${label}</option>`).join("")}</select></label>
-    </div>
-  </details>`;
-}
-async function showOrders() {
-  const data = await api("pedidos?" + new URLSearchParams({ page: orderPage, status: orderFilter }));
-  const openOrders = new Set([...main.querySelectorAll("details[open]")].map(row => row.dataset.order));
-  const metrics = [
-    ["Encaminhamentos", data.metrics.total], ["Navegadores únicos", data.metrics.browsers],
-    ["Vendas confirmadas", data.metrics.confirmed], ["Cancelados", data.metrics.cancelled]
-  ];
-  main.innerHTML = `<header class="page-heading"><div><h1>Pedidos</h1><p class="secondary">A loja registra o encaminhamento. Confirme a venda após conferir a conversa no WhatsApp.</p></div><button class="button soft" type="button" id="refresh-orders">Atualizar</button></header>
-    <section class="metrics" aria-label="Indicadores">${metrics.map(([label, value]) =>
-      `<article class="metric"><span class="secondary">${label}</span><strong>${value}</strong></article>`).join("")}</section>
-    <div class="toolbar"><select id="order-filter" aria-label="Filtrar por status"><option value="">Todos os pedidos</option>${Object.entries(states).map(([key, label]) =>
-      `<option value="${key}" ${key === orderFilter ? "selected" : ""}>${label}</option>`).join("")}</select></div>
-    <div class="list">${data.orders.length ? data.orders.map(orderCard).join("") : '<p class="empty">Nenhum pedido neste filtro.</p>'}</div>
-    <div class="pager"><button class="button soft" data-page="-1" ${orderPage === 0 ? "disabled" : ""}>Anterior</button>
-    <button class="button soft" data-page="1" ${data.more ? "" : "disabled"}>Próxima</button></div>
-    <p id="orders-message" role="status" class="message"></p>`;
-  main.querySelectorAll("details").forEach(row => { row.open = openOrders.has(row.dataset.order); });
-}
-function orderError(error) {
-  const status = main.querySelector("#orders-message");
-  if (status) setStatus(status, error.message, true);
-}
-main.addEventListener("change", async event => {
-  const field = event.target;
-  try {
-    if (field.id === "order-filter") {
-      orderFilter = field.value;
-      orderPage = 0;
-      await showOrders();
-    } else if (field.hasAttribute("data-order-status")) {
-      const order = field.closest("[data-order]");
-      field.disabled = true;
-      try {
-        await api(`pedidos/${order.dataset.order}`, { method: "PATCH", body: { status: field.value } });
-      } finally {
-        field.disabled = false;
-      }
-      await showOrders();
-      setStatus(main.querySelector("#orders-message"), "Status atualizado.");
+  const photos = editor.querySelector("#photos");
+  const status = editor.querySelector("#editor-status");
+  const save = editor.querySelector('button[type="submit"]');
+  let uploading = false;
+  fields.name.value = piece.name;
+  fields.category.value = piece.category;
+  fields.description.value = piece.description;
+  fields.price.value = piece.price === null ? "" : (piece.price / 100).toFixed(2).replace(".", ",");
+  fields.sale.value = piece.sale === null ? "" : (piece.sale / 100).toFixed(2).replace(".", ",");
+  fields.active.checked = piece.active;
+  editor.querySelector("#category-options").innerHTML = [...new Set(catalog.map(item => item.category))]
+    .map(category => `<option value="${escape(category)}"></option>`).join("");
+  photos.innerHTML = piece.images.map(photoRow).join("");
+  const getVariants = prepareInventory(editor, piece);
+  function showCover() {
+    photos.querySelectorAll(".photo-row").forEach((row, index) => {
+      row.querySelector("[data-cover]").hidden = index === 0;
+      row.querySelector("[data-cover-badge]").hidden = index !== 0;
+    });
+    if (!photos.querySelector(".photo-row")) {
+      photos.innerHTML = '<p class="empty">Adicione a primeira foto para definir a capa.</p>';
     }
-  } catch (error) { orderError(error); }
-});
-main.addEventListener("click", async event => {
-  const button = event.target.closest("#refresh-orders, [data-page]");
-  if (!button) return;
-  if (button.dataset.page) orderPage += Number(button.dataset.page);
-  try { await showOrders(); } catch (error) { orderError(error); }
-});
-
-async function showStore() {
-  const value = await api("loja");
-  storeBanner = value.banner;
-  main.innerHTML = `<header class="page-heading"><div><h1>Loja</h1><p class="secondary">Edite a vitrine e os canais de contato.</p></div></header>
-    <section class="settings-card">
-      <h2>Vitrine</h2>
-      <form id="store-form">
-        <label>Chamada principal<textarea name="headline" rows="2" maxlength="105" required>${escape(value.headline)}</textarea></label>
-        <label>Texto da campanha<input name="intro" value="${escape(value.intro)}" maxlength="250" required></label>
-        <label>Sobre a Move<textarea name="about" rows="3" maxlength="1200" required>${escape(value.about)}</textarea></label>
-        <img class="settings-preview" src="${escape(value.banner)}" alt="Imagem da campanha">
-        <label>Trocar imagem da campanha<input id="banner-upload" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>
-        <label>WhatsApp com país e DDD<input name="whatsapp" value="${escape(value.whatsapp)}" inputmode="numeric" required></label>
-        <label>Usuário do Instagram<input name="instagram" value="${escape(value.instagram)}" required></label>
-        <button class="button" type="submit">Salvar vitrine</button>
-        <p id="store-status" class="message" role="status"></p>
-      </form>
-    </section>
-    <section class="settings-card">
-      <h2>Acesso ao painel</h2>
-      <p class="secondary">Quem tiver o link secreto poderá editar a loja. Um novo link revoga o anterior e encerra as outras sessões. Guarde o novo endereço ao gerar.</p>
-      <button class="button soft" type="button" id="rotate-link">Gerar novo link secreto</button>
-      <div class="invite-output" id="invite-output"></div><p id="invite-message" class="message" role="status"></p>
-    </section>`;
-  const form = main.querySelector("#store-form");
-  const status = main.querySelector("#store-status");
-  const save = form.querySelector('button[type="submit"]');
-  main.querySelector("#banner-upload").addEventListener("change", async event => {
-    const file = event.target.files[0];
-    if (!file) return;
+  }
+  showCover();
+  editor.addEventListener("input", () => { dirty = true; });
+  photos.addEventListener("click", event => {
+    const trigger = event.target.closest("button");
+    if (!trigger) return;
+    const row = trigger.closest(".photo-row");
+    if (trigger.hasAttribute("data-remove-photo")) row.remove();
+    if (trigger.hasAttribute("data-cover")) photos.prepend(row);
+    dirty = true;
+    showCover();
+  });
+  editor.querySelector("#product-uploads").addEventListener("change", async event => {
+    if (uploading) return;
+    const input = event.target;
+    const files = [...input.files];
+    input.value = "";
+    if (!files.length) return;
+    if (photos.querySelectorAll(".photo-row").length + files.length > 8) {
+      setStatus(status, "Cada peça pode ter até 8 fotos.", true);
+      return;
+    }
+    uploading = true;
     save.disabled = true;
-    setStatus(status, "Enviando imagem…");
+    input.disabled = true;
     try {
-      storeBanner = (await upload(file)).url;
-      form.querySelector("img").src = storeBanner;
-      setStatus(status, "Imagem enviada. Salve para aplicar.");
+      for (const [index, file] of files.entries()) {
+        setStatus(status, `Enviando foto ${index + 1} de ${files.length}…`);
+        const image = await upload(file);
+        photos.querySelector(".empty")?.remove();
+        photos.insertAdjacentHTML("beforeend", photoRow(image));
+        dirty = true;
+        showCover();
+      }
+      setStatus(status, "Fotos enviadas. Salve a peça para aplicar.");
+    } catch (error) {
+      setStatus(status, error.message, true);
+    } finally {
+      uploading = false;
+      save.disabled = false;
+      input.disabled = false;
+    }
+  });
+  editor.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (uploading || save.disabled) return;
+    save.disabled = true;
+    setStatus(status, "Salvando peça…");
+    try {
+      const input = {
+        version: piece.version, name: fields.name.value, category: fields.category.value, description: fields.description.value,
+        price: cents(fields.price.value), sale: cents(fields.sale.value, true), active: fields.active.checked,
+        images: [...photos.querySelectorAll(".photo-row")].map(row => ({
+          url: row.dataset.url, label: row.querySelector(".photo-label").value, color: row.querySelector(".photo-color").value
+        })),
+        variants: getVariants()
+      };
+      await api(`pecas/${piece.id}`, { method: "PUT", body: input });
+      dirty = false;
+      location.assign(catalogUrl + "?salva=1");
     } catch (error) {
       setStatus(status, error.message, true);
     } finally {
       save.disabled = false;
     }
   });
+}
+
+function orderCard(order) {
+  const names = order.items.map(item => item.name);
+  const text = names.slice(0, 2).join(" · ") + (names.length > 2 ? ` +${names.length - 2}` : "");
+  const tone = order.status === "confirmado" ? "" : order.status === "cancelado" ? "danger" : "warn";
+  return `<details class="order" data-order="${order.id}">
+    <summary><span class="order-header">
+      <strong>#${order.id.slice(0, 8).toUpperCase()}</strong>
+      <span class="badge ${tone}">${escape(states[order.status])}</span>
+      <span>${money(order.total)}</span>
+      <span class="secondary">${dates.format(new Date(order.createdAt))}</span>
+    </span><div class="secondary">${escape(text)} · ${escape(order.payment)}</div></summary>
+    <div class="order-inner">
+      <p>${escape(order.payment)} · ${order.installments}x</p>
+      <ul class="order-items">${order.items.map(item => `<li>${item.qty} × <a href="/produto?item=${escape(item.id)}" target="_blank" rel="noopener">${escape(item.name)}</a> · ${escape(item.color)} · ${escape(item.size)}</li>`).join("")}</ul>
+      <label>Status do pedido<select data-order-status>${Object.entries(states).map(([key, label]) =>
+        `<option value="${key}" ${key === order.status ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+    </div>
+  </details>`;
+}
+
+const formatDay = day => shortDate.format(new Date(day + "T00:00:00Z"));
+function chart(trend, period) {
+  const weekly = trend.length > 40;
+  const buckets = weekly ? trend.filter((_, index) => index % 7 === 0).map((day, index) => {
+    const days = trend.slice(index * 7, index * 7 + 7);
+    return { day: day.day, through: days.at(-1).day, total: days.reduce((sum, item) => sum + item.total, 0) };
+  }) : trend;
+  const start = trend[0].day;
+  const end = trend.at(-1).day;
+  const max = Math.max(...buckets.map(item => item.total));
+  return `<section class="card chart-card" aria-labelledby="chart-title">
+    <div class="section-heading"><div><h2 id="chart-title">Encaminhamentos ao WhatsApp</h2>
+      <p class="secondary">${period === "all" ? "Últimos 30 dias" : `${formatDay(start)} a ${formatDay(end)}`} · ${weekly ? "Por semana" : "Por dia"}</p></div></div>
+    ${max ? `<div class="chart" role="list" aria-label="Encaminhamentos por data" style="grid-template-columns:repeat(${buckets.length},minmax(0,1fr))">${buckets.map(item => {
+      const label = `${formatDay(item.day)}${item.through ? ` a ${formatDay(item.through)}` : ""}, ${item.total} ${item.total === 1 ? "encaminhamento" : "encaminhamentos"}`;
+      return `<div class="chart-bar ${item.total ? "" : "zero"}" role="listitem" aria-label="${escape(label)}" title="${escape(label)}" style="height:${Math.round(item.total * 100 / max)}%"></div>`;
+    }).join("")}</div>
+    <div class="chart-axis" aria-hidden="true"><span>${formatDay(start)}</span><span>${formatDay(end)}</span></div>`
+      : '<p class="empty">Nenhum pedido encaminhado neste período.</p>'}
+  </section>`;
+}
+
+async function showOrders() {
+  main.innerHTML = `<header class="page-heading">
+    <div><h1>Pedidos</h1><p class="secondary">Acompanhe os pedidos encaminhados ao WhatsApp e marque as vendas confirmadas na conversa.</p></div>
+    <button class="button soft" type="button" id="refresh-orders">Atualizar</button>
+  </header>
+  <div class="toolbar single"><label>Período<select id="order-period">
+    <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option>
+    <option value="90">Últimos 90 dias</option><option value="all" selected>Todo o histórico</option>
+  </select></label></div>
+  <div id="order-overview"></div>
+  <section class="card" aria-labelledby="history-title">
+    <div class="section-heading"><h2 id="history-title">Histórico</h2>
+      <label>Status<select id="order-filter"><option value="">Todos os pedidos</option>${Object.entries(states).map(([key, label]) =>
+        `<option value="${key}">${label}</option>`).join("")}</select></label>
+    </div>
+    <div id="orders" class="list"></div>
+    <div id="pager" class="pager"></div>
+    <p id="orders-message" role="status" class="message" hidden></p>
+  </section>`;
+  const overview = main.querySelector("#order-overview");
+  const list = main.querySelector("#orders");
+  const pager = main.querySelector("#pager");
+  const status = main.querySelector("#orders-message");
+  const period = main.querySelector("#order-period");
+  const filter = main.querySelector("#order-filter");
+  let page = 0;
+  let revision = 0;
+  async function refresh() {
+    const request = ++revision;
+    const range = period.value;
+    const data = await api("pedidos?" + new URLSearchParams({ page, status: filter.value, period: range }));
+    if (request !== revision) return;
+    if (page > 0 && !data.orders.length) { page -= 1; await refresh(); return; }
+    const openOrders = new Set([...list.querySelectorAll("details[open]")].map(row => row.dataset.order));
+    const metrics = [
+      ["Encaminhamentos", data.metrics.total], ["Navegadores únicos", data.metrics.browsers],
+      ["Vendas confirmadas", data.metrics.confirmed], ["Cancelados", data.metrics.cancelled]
+    ];
+    overview.innerHTML = `<section class="metrics" aria-label="Indicadores do período">${metrics.map(([label, value]) =>
+      `<article><span class="secondary">${label}</span><strong class="metric-value">${value}</strong></article>`).join("")}</section>
+      ${chart(data.trend, range)}`;
+    list.innerHTML = data.orders.length ? data.orders.map(orderCard).join("") : '<p class="empty">Nenhum pedido encontrado.</p>';
+    list.querySelectorAll("details").forEach(row => { row.open = openOrders.has(row.dataset.order); });
+    pager.hidden = page === 0 && !data.more;
+    pager.innerHTML = `<button type="button" class="button soft" data-page="-1" ${page ? "" : "disabled"}>Anterior</button>
+      <span class="secondary">Página ${page + 1}</span><button type="button" class="button soft" data-page="1" ${data.more ? "" : "disabled"}>Próxima</button>`;
+  }
+  const report = error => setStatus(status, error.message, true);
+  for (const field of [period, filter]) {
+    field.addEventListener("change", () => { page = 0; setStatus(status, ""); refresh().catch(report); });
+  }
+  main.querySelector("#refresh-orders").addEventListener("click", () => refresh().catch(report));
+  pager.addEventListener("click", event => {
+    const button = event.target.closest("[data-page]");
+    if (button) { page += Number(button.dataset.page); refresh().catch(report); }
+  });
+  list.addEventListener("change", async event => {
+    const field = event.target;
+    if (!field.matches("[data-order-status]")) return;
+    const order = field.closest("[data-order]");
+    field.disabled = true;
+    try {
+      await api(`pedidos/${order.dataset.order}`, { method: "PATCH", body: { status: field.value } });
+      await refresh();
+      setStatus(status, "Status atualizado.");
+    } catch (error) {
+      report(error);
+    } finally {
+      field.disabled = false;
+    }
+  });
+  await refresh();
+}
+
+async function showStore() {
+  const value = await api("loja");
+  let banner = value.banner;
+  main.innerHTML = `<header class="page-heading">
+    <div><h1>Loja</h1><p class="secondary">Personalize a vitrine e gerencie os contatos e o acesso ao painel.</p></div>
+    <a class="button soft" href="/" target="_blank" rel="noopener">Ver vitrine</a>
+  </header>
+  <form id="store-form">
+    <div class="store-grid">
+      <section class="card settings-card">
+        <div><h2>Textos da vitrine</h2><p class="secondary">O que aparece na página inicial da loja.</p></div>
+        <label>Chamada principal<textarea name="headline" rows="2" maxlength="105" required>${escape(value.headline)}</textarea></label>
+        <label>Texto da campanha<textarea name="intro" rows="2" maxlength="250" required>${escape(value.intro)}</textarea></label>
+        <label>Sobre a Move<textarea name="about" rows="3" maxlength="1200" required>${escape(value.about)}</textarea></label>
+      </section>
+      <section class="card settings-card">
+        <div><h2>Imagem da campanha</h2><p class="secondary">Prefira uma foto horizontal para o banner.</p></div>
+        <img class="settings-preview" src="${escape(value.banner)}" alt="Prévia do banner">
+        <div><label class="button soft upload-button">Trocar imagem<input id="banner-upload" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label></div>
+      </section>
+      <section class="card settings-card span-grid">
+        <h2>Contatos</h2>
+        <div class="editor-grid">
+          <label>WhatsApp<input name="whatsapp" value="${escape(value.whatsapp)}" inputmode="numeric" required><span class="secondary">Use país e DDD, só com números.</span></label>
+          <label>Instagram<input name="instagram" value="${escape(value.instagram)}" required><span class="secondary">Informe o usuário sem @.</span></label>
+        </div>
+      </section>
+    </div>
+    <div class="card editor-footer store-footer">
+      <p id="store-status" class="message" role="status" hidden></p>
+      <div class="footer-actions span-grid"><button class="button" type="submit">Salvar vitrine e contatos</button></div>
+    </div>
+  </form>
+  <section class="card settings-card">
+    <div><h2>Acesso ao painel</h2><p class="secondary">Quem tiver o link secreto pode editar a loja. Ao gerar um novo, você revoga o anterior e encerra as outras sessões.</p></div>
+    <div><button class="button soft" type="button" id="rotate-link">Gerar novo link secreto</button></div>
+    <div class="invite-output" id="invite-output" hidden></div><p id="invite-message" class="message" role="status" hidden></p>
+  </section>`;
+  const form = main.querySelector("#store-form");
+  const status = main.querySelector("#store-status");
+  const save = form.querySelector('button[type="submit"]');
+  const imageInput = main.querySelector("#banner-upload");
+  form.addEventListener("input", event => { if (event.target !== imageInput) dirty = true; });
+  imageInput.addEventListener("change", async () => {
+    const file = imageInput.files[0];
+    if (!file) return;
+    save.disabled = true;
+    imageInput.disabled = true;
+    setStatus(status, "Enviando imagem…");
+    try {
+      banner = (await upload(file)).url;
+      form.querySelector("img").src = banner;
+      dirty = true;
+      setStatus(status, "Imagem pronta. Salve para atualizar a vitrine.");
+    } catch (error) {
+      setStatus(status, error.message, true);
+    } finally {
+      imageInput.disabled = false;
+      save.disabled = false;
+      imageInput.value = "";
+    }
+  });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (save.disabled) return;
     save.disabled = true;
+    setStatus(status, "Salvando…");
     try {
       const body = Object.fromEntries(new FormData(form));
-      await api("loja", { method: "PUT", body: { ...body, banner: storeBanner } });
-      setStatus(status, "Vitrine atualizada.");
+      await api("loja", { method: "PUT", body: { ...body, banner } });
+      dirty = false;
+      setStatus(status, "Vitrine e contatos atualizados.");
     } catch (error) {
       setStatus(status, error.message, true);
     } finally {
@@ -355,6 +606,7 @@ async function showStore() {
     try {
       const { link } = await api("novo-link", { method: "POST" });
       const output = main.querySelector("#invite-output");
+      output.hidden = false;
       output.innerHTML = '<input aria-label="Novo link secreto" readonly><button type="button" class="button soft">Copiar link</button>';
       const input = output.querySelector("input");
       input.value = link;
@@ -370,7 +622,8 @@ async function showStore() {
     }
   });
 }
-const views = { catalog: showCatalog, orders: showOrders, store: showStore };
-views[currentView]().catch(error => {
-  main.innerHTML = `<h1>Painel AMOVE</h1><p class="message" role="status" data-error>${escape(error.message)}</p>`;
+
+const view = newPiece || editorPath ? showEditor : { catalog: showCatalog, orders: showOrders, store: showStore }[currentView];
+view().catch(error => {
+  main.innerHTML = `<h1>Painel AMOVE</h1><p class="message" role="status" data-error>${escape(error.message)}</p><a class="back" href="/painel">Voltar para peças</a>`;
 });

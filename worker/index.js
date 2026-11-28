@@ -245,15 +245,41 @@ function makeHandoff(request, id, data, settings) {
 async function orderList(env, url) {
   const state = url.searchParams.get("status") || "";
   check(state === "" || STATES.includes(state), "Filtro inválido.");
+  const period = url.searchParams.get("period") || "all";
+  check(["7", "30", "90", "all"].includes(period), "Período inválido.");
   const page = Math.max(0, Number.parseInt(url.searchParams.get("page") ?? "0", 10) || 0);
-  const filter = state ? "WHERE status=?" : "";
-  const [metrics, { results }] = await Promise.all([
+  const dayCount = period === "all" ? 30 : Number(period);
+  const dayLength = 24 * 60 * 60 * 1000;
+  const belemToday = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const today = Date.parse(belemToday + "T00:00:00Z");
+  const days = Array.from({ length: dayCount }, (_, index) =>
+    new Date(today - (dayCount - 1 - index) * dayLength).toISOString().slice(0, 10));
+  const start = days[0] + "T03:00:00.000Z";
+  const conditions = [];
+  const values = [];
+  if (period !== "all") {
+    conditions.push("created_at >= ?");
+    values.push(start);
+  }
+  const metricsFilter = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
+  const metricsValues = [...values];
+  if (state) {
+    conditions.push("status = ?");
+    values.push(state);
+  }
+  const filter = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
+  const [metrics, { results }, { results: daily }] = await Promise.all([
     env.DB.prepare(`SELECT count(*) AS total, count(distinct visitor) AS browsers,
-      coalesce(sum(status='confirmado'),0) AS confirmed, coalesce(sum(status='cancelado'),0) AS cancelled FROM orders`).first(),
+      coalesce(sum(status='confirmado'),0) AS confirmed, coalesce(sum(status='cancelado'),0) AS cancelled FROM orders ${metricsFilter}`)
+      .bind(...metricsValues).first(),
     env.DB.prepare(`SELECT id,data,status,created_at FROM orders ${filter} ORDER BY created_at DESC LIMIT 31 OFFSET ?`)
-      .bind(...(state ? [state] : []), page * 30).all()
+      .bind(...values, page * 30).all(),
+    env.DB.prepare(`SELECT date(created_at, '-3 hours') AS day, count(*) AS total
+      FROM orders WHERE created_at >= ? GROUP BY day`).bind(start).all()
   ]);
-  return json({ metrics, more: results.length > 30, orders: results.slice(0, 30).map(row => ({
+  const totals = new Map(daily.map(item => [item.day, item.total]));
+  return json({ metrics, trend: days.map(day => ({ day, total: totals.get(day) ?? 0 })),
+    more: results.length > 30, orders: results.slice(0, 30).map(row => ({
     id: row.id, status: row.status, createdAt: row.created_at, ...JSON.parse(row.data)
   })) });
 }
@@ -308,7 +334,9 @@ export default {
         check(await isAdmin(request, env), "Acesso administrativo necessário.", 403);
         return await adminApi(request, env, url);
       }
-      if (method === "GET" && ["/painel", "/painel/pedidos", "/painel/loja", "/painel.js", "/painel.css"].includes(path)) {
+      const adminPage = ["/painel", "/painel/pedidos", "/painel/loja", "/painel/pecas/nova"].includes(path)
+        || /^\/painel\/pecas\/[a-z0-9][a-z0-9-]{0,79}\/editar$/.test(path);
+      if (method === "GET" && (adminPage || ["/painel.js", "/painel.css"].includes(path))) {
         if (!(await isAdmin(request, env))) return response("Página não encontrada.", {}, 404);
         return asset(path === "/painel.js" || path === "/painel.css" ? path : "/painel.html");
       }
