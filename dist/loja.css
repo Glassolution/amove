@@ -109,12 +109,6 @@ h1, h2, h3, p { margin: 0; }
 .result-details { flex: 1; }
 .result-details > a { font-weight: 600; }
 .result-details p { font-size: 14px; color: var(--muted); margin-top: 5px; }
-.sizes { margin: 17px 0; padding: 0; border: 0; }
-.sizes legend { margin-bottom: 8px; font-size: 14px; font-weight: 600; }
-.size-options { display: flex; flex-wrap: wrap; gap: 7px; }
-.size-options label { display: grid; min-width: 42px; min-height: 42px; place-items: center; border: 1px solid var(--border); cursor: pointer; }
-.size-options label:has(input:checked) { background: var(--cocoa); color: var(--cream); }
-.size-options label:has(input:focus-visible) { outline: 2px solid #95613f; outline-offset: 2px; }
 .panel-text { margin-bottom: 16px; }
 @media (max-width: 970px) {
   .header-inner, .shell { width: calc(100% - 64px); }
@@ -182,10 +176,15 @@ h1, h2, h3, p { margin: 0; }
 .product-heading h1, .product-missing h1 { font: 400 clamp(42px, 5.2vw, 74px)/.98 var(--serif); letter-spacing: -.045em; }
 .product-heading .favorite { border: 1px solid var(--border); }
 .detail-price { margin-top: 14px; font-size: 21px; font-weight: 600; }
-.detail-color { margin-top: 18px; color: var(--muted); line-height: 1.5; }
-.detail-color .swatch { width: 15px; height: 15px; margin-right: 6px; }
-.sizes { margin-block: 20px 22px; }
-.sizes legend span { font-weight: 400; color: var(--muted); }
+.product-choice { margin: 18px 0 20px; padding: 0; border: 0; }
+.product-choice legend { margin-bottom: 8px; padding: 0; font-size: 14px; font-weight: 600; }
+.choice-options { display: flex; flex-wrap: wrap; gap: 7px; }
+.choice-options label { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; min-height: 42px; padding-inline: 10px; border: 1px solid var(--border); cursor: pointer; }
+.choice-options label:hover { border-color: var(--cocoa); }
+.choice-options label:has(input:checked) { background: var(--cocoa); color: var(--cream); border-color: var(--cocoa); }
+.choice-options label:has(input:focus-visible) { outline: 2px solid #95613f; outline-offset: 2px; }
+.color-choice .swatch { width: 15px; height: 15px; margin-right: 8px; }
+.color-choice:has(input:checked) .swatch { border-color: var(--cream); }
 .whatsapp-purchase { width: 100%; min-height: 51px; gap: 9px; }
 .whatsapp-purchase .icon { width: 20px; height: 20px; flex: none; }
 .purchase-hint, .product-note { color: var(--muted); font-size: 13px; line-height: 1.5; }

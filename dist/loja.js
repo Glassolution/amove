@@ -149,18 +149,15 @@ function openPanel(name, source) {
   (name === "search" ? body.querySelector("#search-box") : closeButton).focus();
 }
 
-function purchaseUrl(product, size) {
-  const url = new URL(whatsapp);
+function purchaseMessage(product, color, size) {
   const pieceLink = new URL(productUrl(product), location.href);
-  const message = [
+  return [
     `Olá! Tenho interesse na peça ${product.name}.`,
-    `Cor ${product.color} · Tamanho ${size ?? "a confirmar"}`,
+    `Cor ${color} · Tamanho ${size}`,
     pieceLink.href,
     "",
     "Vocês podem me informar a disponibilidade?"
   ].join("\n");
-  url.searchParams.set("text", message);
-  return url.href;
 }
 
 function renderProduct() {
@@ -206,17 +203,28 @@ function renderProduct() {
           ${favoriteButton(product)}
         </div>
         <p class="detail-price">${money(product.price)}</p>
-        <p class="detail-color"><span class="swatch" style="background:${product.swatch}" aria-hidden="true"></span> ${product.color}</p>
-        <fieldset class="sizes">
-          <legend>Tamanho <span>(opcional)</span></legend>
-          <div class="size-options">${product.sizes.map(size =>
-            `<label><input class="sr-only" type="radio" name="size" value="${size}">${size}</label>`
-          ).join("")}</div>
-        </fieldset>
-        <a class="button button-dark whatsapp-purchase" href="${purchaseUrl(product)}" target="_blank" rel="noopener noreferrer">
-          ${icon("whatsapp")} Comprar pelo WhatsApp
-        </a>
-        <p class="purchase-hint">Consulte a disponibilidade com a Move.</p>
+        <form class="purchase-form" action="${whatsapp}" method="get" target="_blank" rel="noopener noreferrer">
+          <fieldset class="product-choice">
+            <legend>Cor</legend>
+            <div class="choice-options">
+              <label class="color-choice">
+                <input class="sr-only" type="radio" name="color" value="${product.color}" required>
+                <span class="swatch" style="background:${product.swatch}" aria-hidden="true"></span>
+                ${product.color}
+              </label>
+            </div>
+          </fieldset>
+          <fieldset class="product-choice">
+            <legend>Tamanho</legend>
+            <div class="choice-options">${product.sizes.map(size =>
+              `<label><input class="sr-only" type="radio" name="size" value="${size}" required>${size}</label>`
+            ).join("")}</div>
+          </fieldset>
+          <button class="button button-dark whatsapp-purchase" type="submit" aria-describedby="purchase-hint">
+            ${icon("whatsapp")} Comprar pelo WhatsApp
+          </button>
+          <p class="purchase-hint" id="purchase-hint">Selecione a cor e o tamanho para continuar.</p>
+        </form>
         <div class="product-description">
           <h2>Sobre a peça</h2>
           <p>${product.description}</p>
@@ -225,8 +233,12 @@ function renderProduct() {
       </section>
     </div>`;
 
-  detail.querySelector(".size-options").addEventListener("change", event => {
-    detail.querySelector(".whatsapp-purchase").href = purchaseUrl(product, event.target.value);
+  detail.querySelector(".purchase-form").addEventListener("formdata", ({ formData }) => {
+    const color = formData.get("color");
+    const size = formData.get("size");
+    formData.delete("color");
+    formData.delete("size");
+    formData.set("text", purchaseMessage(product, color, size));
   });
   const mainImage = detail.querySelector("#gallery-main");
   const thumbnails = detail.querySelectorAll("[data-view]");
