@@ -151,8 +151,15 @@ function openPanel(name, source) {
 
 function purchaseUrl(product, size) {
   const url = new URL(whatsapp);
-  const choice = size ? `, tamanho ${size}` : "";
-  url.searchParams.set("text", `Olá! Tenho interesse na peça ${product.name}, cor ${product.color}${choice}. Vocês podem me informar a disponibilidade?`);
+  const pieceLink = new URL(productUrl(product), location.href);
+  const message = [
+    `Olá! Tenho interesse na peça ${product.name}.`,
+    `Cor ${product.color} · Tamanho ${size ?? "a confirmar"}`,
+    pieceLink.href,
+    "",
+    "Vocês podem me informar a disponibilidade?"
+  ].join("\n");
+  url.searchParams.set("text", message);
   return url.href;
 }
 
