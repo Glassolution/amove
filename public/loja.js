@@ -111,7 +111,8 @@ function favoriteLabel(product, pressed) {
 
 function favoriteButton(product) {
   const pressed = favorites.has(product.id);
-  return `<button class="icon-button favorite" aria-label="${escape(favoriteLabel(product, pressed))}" aria-pressed="${pressed}" data-favorite="${product.id}">${icon("heart")}</button>`;
+  const label = escape(favoriteLabel(product, pressed));
+  return `<button class="icon-button favorite" aria-label="${label}" title="${label}" aria-pressed="${pressed}" data-favorite="${product.id}">${icon("heart")}</button>`;
 }
 
 function renderCatalog() {
@@ -229,12 +230,12 @@ function renderCartItems() {
         <p>${escape(line.color)} · ${escape(line.size)} · ${money(effectivePrice(product) * line.qty)}</p>
         <div class="cart-quantity">
           <button class="icon-button" data-cart-line="${index}" data-cart-change="decrease"
-            aria-label="Diminuir quantidade de ${description}" ${line.qty === 1 ? "disabled" : ""}>${icon("minus")}</button>
+            aria-label="Diminuir quantidade de ${description}" title="Diminuir quantidade" ${line.qty === 1 ? "disabled" : ""}>${icon("minus")}</button>
           <span>${line.qty}</span>
           <button class="icon-button" data-cart-line="${index}" data-cart-change="increase"
-            aria-label="Aumentar quantidade de ${description}" ${line.qty === Number.MAX_SAFE_INTEGER ? "disabled" : ""}>${icon("plus")}</button>
+            aria-label="Aumentar quantidade de ${description}" title="Aumentar quantidade" ${line.qty === Number.MAX_SAFE_INTEGER ? "disabled" : ""}>${icon("plus")}</button>
           <button class="cart-remove" data-cart-line="${index}" data-cart-change="remove"
-            aria-label="Remover ${description}">Remover</button>
+            aria-label="Remover item ${description}">Remover item</button>
         </div>
       </div>
     </article>`;
@@ -519,7 +520,9 @@ document.addEventListener("click", event => {
     const product = byId.get(favorite);
     document.querySelectorAll(`[data-favorite="${favorite}"]`).forEach(button => {
       button.setAttribute("aria-pressed", String(pressed));
-      button.setAttribute("aria-label", favoriteLabel(product, pressed));
+      const label = favoriteLabel(product, pressed);
+      button.setAttribute("aria-label", label);
+      button.title = label;
     });
     document.querySelector("#announcement").textContent = pressed
       ? `${escape(product.name)} foi adicionado aos favoritos.`
@@ -590,7 +593,7 @@ async function loadStore() {
     document.querySelector(".brand-inner p").textContent = settings.about;
     document.querySelector(".catalog-note").hidden = !products.some(product => product.demo);
     document.querySelector(".filters").innerHTML = categories.map(label =>
-      `<button class="filter" type="button" data-category="${escape(label)}" aria-pressed="false">${escape(label === "Todos" ? "Ver tudo" : label)}</button>`
+      `<button class="filter" type="button" data-category="${escape(label)}" aria-pressed="false">${escape(label === "Todos" ? "Todas as peças" : label)}</button>`
     ).join("");
     renderCatalog();
   }

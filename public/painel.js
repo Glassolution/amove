@@ -99,7 +99,7 @@ function pieceCard(piece) {
     </div>
     <div class="row-actions">
       <a class="button soft" href="${editUrl(piece.id)}" aria-label="Editar ${name}">Editar</a>
-      <button class="quiet" data-toggle="${piece.id}" aria-label="${piece.active ? "Ocultar" : "Publicar"} ${name}" type="button">${piece.active ? "Ocultar" : "Publicar"}</button>
+      <button class="quiet" data-toggle="${piece.id}" aria-label="${piece.active ? "Ocultar" : "Publicar"} ${name}" type="button">${piece.active ? "Ocultar da vitrine" : "Publicar na vitrine"}</button>
     </div>
   </article>`;
 }
@@ -170,7 +170,7 @@ function photoRow(photo) {
     <label>Legenda<input class="photo-label" value="${escape(photo.label)}" maxlength="55"></label>
     <label>Cor da foto<input class="photo-color" value="${escape(photo.color)}" placeholder="Todas" list="photo-colors" maxlength="35"></label>
     <div class="row-photo-actions"><button class="quiet" type="button" data-cover>Usar como capa</button>
-    <button class="quiet" type="button" data-remove-photo>Remover</button></div>
+    <button class="quiet" type="button" data-remove-photo>Remover foto</button></div>
   </div>`;
 }
 
@@ -233,7 +233,7 @@ function prepareInventory(editor, piece, draft) {
             <span class="stock-size-label" aria-hidden="true">${escape(size)}</span>
             <input type="number" class="stock-input" min="0" max="99999" step="1" placeholder="Qtd." value="${escape(row.stock.get(size) ?? "")}" data-stock-size="${escape(size)}" aria-label="Quantidade de peças da cor ${escape(row.name)}, tamanho ${escape(size)}">
           </td>`).join("")}
-          <td><button type="button" class="quiet" data-remove-color aria-label="Remover cor ${escape(row.name)}">Remover</button></td>
+          <td><button type="button" class="quiet" data-remove-color aria-label="Remover cor ${escape(row.name)}">Remover cor</button></td>
         </tr>`).join("")}</tbody>
       </table></div>`;
   }
@@ -537,7 +537,7 @@ function chart(trend, period) {
 async function showOrders() {
   main.innerHTML = `<header class="page-heading">
     <div><h1>Pedidos</h1><p class="secondary">Acompanhe os pedidos encaminhados ao WhatsApp e marque as vendas confirmadas na conversa.</p></div>
-    <button class="button soft" type="button" id="refresh-orders">Atualizar</button>
+    <button class="button soft" type="button" id="refresh-orders">Atualizar pedidos</button>
   </header>
   <div class="toolbar single"><label>Período<select id="order-period">
     <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option>
